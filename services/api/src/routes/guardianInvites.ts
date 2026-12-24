@@ -12,6 +12,7 @@ import {
 import { rateLimit } from '../middleware/rateLimit.js';
 import {
   hasActiveGuardianLinks,
+  isManagedChild,
   isParentOfChild,
   listPrimaryChildren,
   type GuardianAccessLevel,
@@ -318,6 +319,11 @@ guardianInvitesRouter.post(
       const guardianId = req.auth?.userId;
       if (!guardianId) {
         res.status(403).json({ error: 'user_profile_required' });
+        return;
+      }
+
+      if (await isManagedChild(guardianId)) {
+        res.status(403).json({ error: 'role_not_allowed' });
         return;
       }
 

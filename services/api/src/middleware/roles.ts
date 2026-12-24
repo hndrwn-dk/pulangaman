@@ -42,6 +42,15 @@ export async function isParentOfChild(parentId: string, childId: string): Promis
   return (result.rowCount ?? 0) > 0;
 }
 
+/** True for a child account that a parent currently manages. */
+export async function isManagedChild(userId: string): Promise<boolean> {
+  const result = await pool.query(
+    `SELECT 1 FROM parent_children WHERE child_id = $1 LIMIT 1`,
+    [userId],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
 export async function getActiveGuardianAccess(
   guardianId: string,
   childId: string,

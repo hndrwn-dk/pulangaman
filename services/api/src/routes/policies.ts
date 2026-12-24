@@ -47,13 +47,12 @@ policiesRouter.post('/device', async (req: AuthedRequest, res, next) => {
          (child_id, installation_id, device_name, app_version,
           usage_access_granted, accessibility_enabled)
        VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (installation_id) DO UPDATE SET
+       ON CONFLICT (child_id, installation_id) DO UPDATE SET
          device_name = EXCLUDED.device_name,
          app_version = EXCLUDED.app_version,
          usage_access_granted = EXCLUDED.usage_access_granted,
          accessibility_enabled = EXCLUDED.accessibility_enabled,
          last_seen_at = now()
-       WHERE child_devices.child_id = EXCLUDED.child_id
        RETURNING id`,
       [
         childId,
@@ -64,10 +63,6 @@ policiesRouter.post('/device', async (req: AuthedRequest, res, next) => {
         body.accessibilityEnabled,
       ],
     );
-    if (result.rowCount === 0) {
-      res.status(409).json({ error: 'device_already_registered' });
-      return;
-    }
     res.status(201).json({ id: result.rows[0].id });
   } catch (error) {
     next(error);
