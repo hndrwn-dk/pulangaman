@@ -46,6 +46,9 @@ export function apiHarness() {
       );
       await pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [userIds]);
     }
+    // Without Redis the client retries forever and keeps the process alive.
+    const { getRedis } = await import('../redis/client.js');
+    getRedis().disconnect();
     server?.closeAllConnections();
     await new Promise((resolve) => server?.close(resolve));
     await pool.end();

@@ -51,7 +51,12 @@ export function isMessagingAvailable(): boolean {
   return isFirebaseConfigured;
 }
 
-export async function verifyIdToken(idToken: string): Promise<{ uid: string; phone?: string }> {
+export async function verifyIdToken(idToken: string): Promise<{
+  uid: string;
+  phone?: string;
+  /** Milliseconds since the epoch; dev tokens never expire. */
+  expiresAt?: number;
+}> {
   const auth = getFirebaseAuth();
   if (!auth) {
     // Dev stub: accept tokens shaped like "dev:<firebaseUid>"
@@ -69,6 +74,7 @@ export async function verifyIdToken(idToken: string): Promise<{ uid: string; pho
     return {
       uid: decoded.uid,
       phone: phoneSignIn ? decoded.phone_number : undefined,
+      expiresAt: decoded.exp * 1000,
     };
   } catch (error) {
     const code =

@@ -380,6 +380,24 @@ guardianInvitesRouter.post(
 
         const inviteRow = invite.rows[0];
 
+        // The inviter must still be the parent. Locking the links keeps an
+        // unlink from finishing between this check and the new guardian link.
+        const targets = await client.query<{ child_id: string }>(
+          `SELECT child_id FROM parent_children
+           WHERE parent_id = $1 AND ($2::uuid IS NULL OR child_id = $2::uuid)
+           ORDER BY child_id
+           FOR SHARE`,
+          [inviteRow.parent_id, inviteRow.child_id],
+        );
+        const targetChildIds = targets.rows.map((row) => row.child_id);
+        if (targetChildIds.length === 0) {
+          await client.query('ROLLBACK');
+          res.status(404).json({
+            error: inviteRow.child_id ? 'invite_not_found_or_used' : 'invite_no_children',
+          });
+          return;
+        }
+
         if (body.name) {
           await client.query(
             `UPDATE users SET name = COALESCE(NULLIF($2, ''), name), updated_at = now()
@@ -400,20 +418,6 @@ guardianInvitesRouter.post(
            ON CONFLICT (user_id) DO UPDATE SET status = 'active'`,
           [guardianId],
         );
-
-        let targetChildIds: string[];
-        if (inviteRow.child_id) {
-          targetChildIds = [inviteRow.child_id];
-        } else {
-          const primary = await listPrimaryChildren(inviteRow.parent_id);
-          targetChildIds = primary.map((c) => c.id);
-        }
-
-        if (targetChildIds.length === 0) {
-          await client.query('ROLLBACK');
-          res.status(404).json({ error: 'invite_no_children' });
-          return;
-        }
 
         const linked: Array<{
           childId: string;

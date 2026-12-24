@@ -12,6 +12,7 @@ import {
   listViewableChildren,
   type GuardianAccessLevel,
 } from '../middleware/roles.js';
+import { refreshSubscriptions } from '../ws/server.js';
 import { phoneDigits } from './authIdentity.js';
 import { guardianLeaveAuditAction } from './guardianLeaveLogic.js';
 import { callerPhoneDigits, claimPhoneInvites, lockPendingUsers } from './phoneInvites.js';
@@ -186,9 +187,13 @@ guardiansRouter.post('/accept', async (req: AuthedRequest, res, next) => {
         status: string;
         access_level: GuardianAccessLevel;
       }>(
-        `UPDATE child_approved_guardians
+        `UPDATE child_approved_guardians cag
          SET status = 'active', updated_at = now()
-         WHERE child_id = $1 AND guardian_id = $2 AND status = 'invited'
+         WHERE cag.child_id = $1 AND cag.guardian_id = $2 AND cag.status = 'invited'
+           AND EXISTS (
+             SELECT 1 FROM parent_children pc
+             WHERE pc.child_id = cag.child_id AND pc.parent_id = cag.approved_by_parent_id
+           )
          RETURNING child_id, guardian_id, status, access_level`,
         [body.childId, guardianId],
       );
@@ -264,6 +269,7 @@ guardiansRouter.post('/revoke', async (req: AuthedRequest, res, next) => {
       res.status(404).json({ error: 'guardian_not_found' });
       return;
     }
+    await refreshSubscriptions(body.childId);
 
     await pool.query(
       `INSERT INTO audit_events (actor_id, subject_child_id, action, payload)
@@ -445,6 +451,8 @@ guardiansRouter.get('/invites', async (req: AuthedRequest, res, next) => {
          JOIN users g ON g.id = cag.guardian_id
          JOIN users u ON u.id = cag.child_id
          JOIN users p ON p.id = cag.approved_by_parent_id
+         JOIN parent_children pc
+           ON pc.child_id = cag.child_id AND pc.parent_id = cag.approved_by_parent_id
          WHERE cag.status = 'invited'
            AND (
              g.id = $1
@@ -535,6 +543,7 @@ guardiansRouter.post('/leave', async (req: AuthedRequest, res, next) => {
       res.status(404).json({ error: 'guardian_link_not_found' });
       return;
     }
+    await refreshSubscriptions(body.childId);
     await pool.query(
       `INSERT INTO audit_events (actor_id, subject_child_id, action, payload)
        VALUES ($1, $2, $3, '{}'::jsonb)`,
