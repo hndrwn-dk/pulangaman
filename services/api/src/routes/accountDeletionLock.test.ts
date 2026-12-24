@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, it } from 'node:test';
 import dotenv from 'dotenv';
 import pg from 'pg';
+import { databaseSslOptions } from '../db/ssl.js';
 
 dotenv.config({
   path: path.join(path.dirname(fileURLToPath(import.meta.url)), '../../.env'),
@@ -15,12 +16,9 @@ const { Pool } = pg;
 function makePool(): pg.Pool | null {
   const url = process.env.DATABASE_URL;
   if (!url) return null;
-  const requiresSsl =
-    process.env.NODE_ENV === 'production' ||
-    /sslmode=require|neon\.tech|render\.com|\.aws\./i.test(url);
   return new Pool({
     connectionString: url,
-    ssl: requiresSsl ? { rejectUnauthorized: false } : undefined,
+    ssl: databaseSslOptions(url, process.env.NODE_ENV),
   });
 }
 

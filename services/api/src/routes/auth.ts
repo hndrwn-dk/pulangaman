@@ -14,7 +14,8 @@ const sessionBodySchema = z.object({
   name: z.string().min(1).max(120),
   phone: z.string().min(8).max(20).optional(),
   email: z.string().email().optional(),
-  role: z.enum(['parent', 'child', 'guardian', 'school_admin']).default('parent'),
+  // school_admin is provisioned by an operator (see README), never requested here.
+  role: z.enum(['parent', 'child', 'guardian']).default('parent'),
   /**
    * Optional: recover children from a previous parent account (dev-auth / old phone)
    * after switching to Firebase OTP with a different number.
@@ -111,6 +112,25 @@ authRouter.post('/session', requireAuth, async (req: AuthedRequest, res, next) =
             [firebaseUid, phone, body.email ?? null, body.name],
           );
           userId = upsert.rows[0].id;
+        }
+      }
+
+      // A child account managed by a parent stays a child account. Roles the
+      // account already holds keep working.
+      if (body.role !== 'child') {
+        const managedChild = await client.query(
+          `SELECT 1 FROM parent_children pc
+           WHERE pc.child_id = $1
+             AND NOT EXISTS (
+               SELECT 1 FROM user_roles r WHERE r.user_id = $1 AND r.role = $2::user_role
+             )
+           LIMIT 1`,
+          [userId, body.role],
+        );
+        if (managedChild.rowCount) {
+          await client.query('ROLLBACK');
+          res.status(403).json({ error: 'role_not_allowed' });
+          return;
         }
       }
 
