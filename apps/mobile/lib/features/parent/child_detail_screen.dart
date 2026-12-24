@@ -64,7 +64,7 @@ class _ZoneSummary {
 }
 
 class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
-  final _ws = WsClient();
+  late final WsClient _ws;
   final _kabarRead = KabarReadStore();
   GoogleMapController? _mapController;
   LatLng? _position;
@@ -101,6 +101,9 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _ws = WsClient(
+      tokenProvider: ref.read(authControllerProvider.notifier).liveToken,
+    )..addHandler(_onWs);
     _gender = widget.gender;
     _kabar = widget.initialKabar
         .where((m) => m.childId == widget.child.id)
@@ -123,14 +126,9 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
       _fetchHistory(),
       _fetchSummaries(),
     ]);
-    final token = ref.read(authControllerProvider).token;
-    if (token != null) {
-      try {
-        await _ws.connect(token);
-        _ws.addHandler(_onWs);
-        _ws.subscribe('child:${widget.child.id}');
-      } catch (_) {}
-    }
+    if (!mounted) return;
+    _ws.connect();
+    _ws.subscribe('child:${widget.child.id}');
     _poll = Timer.periodic(const Duration(seconds: 12), (_) {
       _fetchLocation();
     });
@@ -542,8 +540,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
   void dispose() {
     _poll?.cancel();
     _mapController?.dispose();
-    _ws.removeHandler(_onWs);
-    unawaited(_ws.disconnect());
+    _ws.dispose();
     super.dispose();
   }
 
