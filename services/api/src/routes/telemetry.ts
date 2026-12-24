@@ -52,14 +52,14 @@ telemetryRouter.post('/batch', async (req: AuthedRequest, res, next) => {
            (child_id, installation_id, device_name, app_version)
          VALUES ($1, $2, 'Android child device', '0.3.0')
          ON CONFLICT (installation_id) DO UPDATE SET
-           child_id = EXCLUDED.child_id,
            last_seen_at = now()
+         WHERE child_devices.child_id = EXCLUDED.child_id
          RETURNING id`,
         [childId, body.installationId],
       );
     }
     if (device.rowCount === 0) {
-      res.status(404).json({ error: 'device_not_found' });
+      res.status(409).json({ error: 'device_already_registered' });
       return;
     }
 

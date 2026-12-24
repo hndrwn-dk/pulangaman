@@ -1,0 +1,23 @@
+# Security profile
+
+- **Project type:** flutter-mobile, android, ios, web-backend
+- **Repo visibility:** public
+- **One-line purpose:** Family safety app: children share location and screen-time data with their parents and approved guardians.
+- **Trust boundaries / attackers:**
+  - Any internet user with a phone number can obtain a valid Firebase token, so authentication alone grants no privilege.
+  - Parent, guardian, child and school-admin accounts are separate trust levels; families and schools are separate tenants.
+  - All request bodies, including device installation IDs and roles, are client-controlled.
+  - `school_admin` is granted by an operator only.
+- **Extra attack surfaces to prioritise:**
+  - `services/api/src/routes` (HTTP API) and `services/api/src/ws` (WebSocket)
+  - Child and guardian invite codes, phone-based identity, Firebase custom tokens
+  - Static school admin page in `services/api/public/school-admin`
+  - Android foreground location, usage access and accessibility services
+- **Sensitive data handled:** children's location, names and phone numbers, app usage, Firebase tokens, panic alerts
+- **Private dependencies not in this repo:** none
+- **Exclude paths:** build/, dist/, node_modules/, design/
+- **Test command:** `cd services/api && npm run typecheck && npm run lint && npm test` (route access tests need a migrated Postgres with PostGIS in `DATABASE_URL`, otherwise they skip)
+- **Recent commits window:** 7 days
+- **Memory repo:** hndrwn-dk/security-memory
+- **Reporting:** memory-repo
+- **Timezone:** Asia/Singapore

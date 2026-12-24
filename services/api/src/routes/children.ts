@@ -7,6 +7,7 @@ import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import {
   canViewChild,
+  hasRole,
   isParentOfChild,
   listViewableChildren,
 } from '../middleware/roles.js';
@@ -65,6 +66,11 @@ childrenRouter.post('/', async (req: AuthedRequest, res, next) => {
     }
 
     const body = createChildSchema.parse(req.body);
+
+    if (!(await hasRole(parentId, ['parent']))) {
+      res.status(403).json({ error: 'parent_role_required' });
+      return;
+    }
 
     let childId: string;
     let firebaseUid: string;

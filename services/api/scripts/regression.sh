@@ -53,6 +53,13 @@ GUARD_ID=$(echo "$G" | jq "['userId']"); echo "guardian=$GUARD_ID"
 [ -n "$GUARD_ID" ] && PASS=$((PASS+1)) && echo "PASS | guardian session" || { FAIL=$((FAIL+1)); echo "FAIL | guardian session | $G"; }
 S=$(curl -sS -X POST "$BASE/api/v1/auth/session" -H "Authorization: Bearer $S_TOK" -H "Content-Type: application/json" -d "{\"name\":\"Admin Sekolah\",\"phone\":\"$S_PHONE\",\"role\":\"parent\"}")
 SADMIN_ID=$(echo "$S" | jq "['userId']")
+# school_admin is operator-provisioned (see README).
+if [ -n "${DATABASE_URL:-}" ] && command -v psql >/dev/null; then
+  echo "INSERT INTO user_roles (user_id, role) VALUES (:'uid', 'school_admin') ON CONFLICT DO NOTHING;" \
+    | psql "$DATABASE_URL" -q -v uid="$SADMIN_ID"
+else
+  echo "NOTE | set DATABASE_URL and install psql to grant school_admin; school checks fail without it"
+fi
 
 echo "----- Children -----"
 CR=$(curl -sS -X POST "$BASE/api/v1/children" -H "Authorization: Bearer $P_TOK" -H "Content-Type: application/json" -d "{\"name\":\"Andi\",\"phone\":\"$C_PHONE\",\"grade\":5}")
