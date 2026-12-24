@@ -1,4 +1,6 @@
+import type { PoolClient } from 'pg';
 import { pool } from '../db/pool.js';
+import { isParentOfChild } from '../middleware/roles.js';
 import { computeSafeRoute } from './safeRoute.js';
 import {
   computeTripProgress,
@@ -95,26 +97,32 @@ export async function getOpenTrip(childId: string): Promise<TripRow | null> {
   return result.rows[0] ?? null;
 }
 
-export async function getTripById(id: string): Promise<TripRow | null> {
-  const result = await pool.query<TripRow>(
+export async function getTripById(
+  id: string,
+  db: Pick<PoolClient, 'query'> = pool,
+): Promise<TripRow | null> {
+  const result = await db.query<TripRow>(
     `${tripSelect} WHERE t.id = $1`,
     [id],
   );
   return result.rows[0] ?? null;
 }
 
-function broadcastTrip(
+/** Trip events reach the trip's parent only while the child is linked to them. */
+async function broadcastTrip(
   event: string,
   trip: TripRow,
   extra: Record<string, unknown> = {},
-) {
+): Promise<void> {
   const payload = {
     ...mapTrip(trip),
     ...extra,
     at: new Date().toISOString(),
   };
   broadcastToRoom(childRoom(trip.child_id), event, payload);
-  broadcastToRoom(parentRoom(trip.parent_id), event, payload);
+  if (await isParentOfChild(trip.parent_id, trip.child_id)) {
+    broadcastToRoom(parentRoom(trip.parent_id), event, payload);
+  }
 }
 
 async function childDisplayName(childId: string): Promise<string> {
@@ -139,6 +147,7 @@ async function notifyParentTrip(
       ? `${childName} menuju ${toLabel}`
       : `${childName} sudah sampai di ${toLabel}`;
 
+  if (!(await isParentOfChild(trip.parent_id, trip.child_id))) return;
   await sendFcmToUser(
     trip.parent_id,
     { title, body },
@@ -182,7 +191,7 @@ async function finalizeArrival(
     ],
   );
 
-  broadcastTrip('parent:trip_arrived', updated);
+  await broadcastTrip('parent:trip_arrived', updated);
   await notifyParentTrip(updated, 'arrived');
   return updated;
 }
@@ -254,17 +263,20 @@ export async function createTrip(params: {
   const startNow = params.startImmediately === true || params.createdBy === 'child';
   const status = startNow ? 'active' : 'planned';
 
-  const inserted = await pool.query<TripRow>(
+  // Holding the link makes an unlink wait, so it sees and cancels this trip.
+  const inserted = await pool.query<{ id: string }>(
     `INSERT INTO safe_trips (
        child_id, parent_id, from_zone_id, to_zone_id,
        status, mode, distance_m, duration_sec, polyline, path,
        progress, started_at, created_by
-     ) VALUES (
-       $1, $2, $3, $4,
-       $5, $6, $7, $8, $9, $10::jsonb,
-       0, $11, $12
      )
-     RETURNING *`,
+     SELECT pc.child_id, pc.parent_id, $3::uuid, $4::uuid,
+            $5::text, $6::text, $7::integer, $8::integer, $9::text, $10::jsonb,
+            0, $11::timestamptz, $12::text
+     FROM parent_children pc
+     WHERE pc.child_id = $1 AND pc.parent_id = $2
+     FOR KEY SHARE OF pc
+     RETURNING id`,
     [
       params.childId,
       params.parentId,
@@ -281,6 +293,9 @@ export async function createTrip(params: {
     ],
   );
 
+  if (inserted.rowCount === 0) {
+    return { ok: false, error: 'parent_link_required' };
+  }
   const trip = await getTripById(inserted.rows[0].id);
   if (!trip) {
     return { ok: false, error: 'trip_create_failed' };
@@ -303,7 +318,7 @@ export async function createTrip(params: {
     ],
   );
 
-  broadcastTrip(startNow ? 'parent:trip_started' : 'parent:trip_planned', trip);
+  await broadcastTrip(startNow ? 'parent:trip_started' : 'parent:trip_planned', trip);
   if (startNow) {
     await notifyParentTrip(trip, 'started');
   }
@@ -318,12 +333,13 @@ export async function startTrip(
   if (current.status === 'active') return { ok: true, trip: current };
   if (current.status !== 'planned') return { ok: false, error: 'not_startable' };
 
-  await pool.query(
+  const started = await pool.query(
     `UPDATE safe_trips
      SET status = 'active', started_at = now(), updated_at = now()
-     WHERE id = $1`,
+     WHERE id = $1 AND status = 'planned'`,
     [tripId],
   );
+  if (started.rowCount === 0) return { ok: false, error: 'not_startable' };
   const trip = await getTripById(tripId);
   if (!trip) return { ok: false, error: 'not_found' };
 
@@ -341,7 +357,7 @@ export async function startTrip(
     ],
   );
 
-  broadcastTrip('parent:trip_started', trip);
+  await broadcastTrip('parent:trip_started', trip);
   await notifyParentTrip(trip, 'started');
   return { ok: true, trip };
 }
@@ -356,16 +372,27 @@ export async function cancelTrip(
     return { ok: false, error: 'not_cancellable' };
   }
 
-  await pool.query(
+  const cancelled = await pool.query(
     `UPDATE safe_trips
      SET status = 'cancelled', updated_at = now()
-     WHERE id = $1`,
+     WHERE id = $1 AND status IN ('planned', 'active')`,
     [tripId],
   );
+  if (cancelled.rowCount === 0) return { ok: false, error: 'not_cancellable' };
   const trip = await getTripById(tripId);
   if (!trip) return { ok: false, error: 'not_found' };
 
-  await pool.query(
+  await recordCancelled(pool, actorId, trip);
+  await announceCancelled(trip);
+  return { ok: true, trip };
+}
+
+async function recordCancelled(
+  db: Pick<PoolClient, 'query'>,
+  actorId: string,
+  trip: TripRow,
+): Promise<void> {
+  await db.query(
     `INSERT INTO audit_events (actor_id, subject_child_id, action, payload)
      VALUES ($1, $2, 'trip.cancelled', $3::jsonb)`,
     [
@@ -378,9 +405,37 @@ export async function cancelTrip(
       }),
     ],
   );
+}
 
-  broadcastTrip('parent:trip_cancelled', trip);
-  return { ok: true, trip };
+export async function announceCancelled(trip: TripRow): Promise<void> {
+  await broadcastTrip('parent:trip_cancelled', trip);
+}
+
+/**
+ * Cancels a parent's planned and active trips for a child. Run it after the
+ * link is deleted in the same transaction, then announce the returned trips
+ * once that is committed.
+ */
+export async function cancelTripsOnUnlink(
+  client: PoolClient,
+  parentId: string,
+  childId: string,
+): Promise<TripRow[]> {
+  const cancelled = await client.query<{ id: string }>(
+    `UPDATE safe_trips
+     SET status = 'cancelled', updated_at = now()
+     WHERE parent_id = $1 AND child_id = $2 AND status IN ('planned', 'active')
+     RETURNING id`,
+    [parentId, childId],
+  );
+  const trips: TripRow[] = [];
+  for (const { id } of cancelled.rows) {
+    const trip = await getTripById(id, client);
+    if (!trip) continue;
+    await recordCancelled(client, parentId, trip);
+    trips.push(trip);
+  }
+  return trips;
 }
 
 export async function updateTripFromLocation(params: {
@@ -429,15 +484,16 @@ export async function updateTripFromLocation(params: {
     return;
   }
 
-  await pool.query(
+  const moved = await pool.query(
     `UPDATE safe_trips
      SET progress = $2, updated_at = now()
      WHERE id = $1 AND status = 'active'`,
     [trip.id, progress],
   );
+  if (moved.rowCount === 0) return;
   const updated = await getTripById(trip.id);
   if (!updated) return;
-  broadcastTrip('parent:trip_progress', updated);
+  await broadcastTrip('parent:trip_progress', updated);
 }
 
 /** Child (or parent) manually confirms arrival when GPS auto-detect misses. */
