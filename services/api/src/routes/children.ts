@@ -19,6 +19,7 @@ import {
   type ActivityPoint,
   type ActivityZone,
 } from '../services/activityTimeline.js';
+import { refreshSubscriptions } from '../ws/server.js';
 import { mintChildFirebaseUid } from './childIdentity.js';
 
 export const childrenRouter = Router();
@@ -521,6 +522,7 @@ childrenRouter.delete('/:id/data', async (req: AuthedRequest, res, next) => {
       [parentId, childId],
     );
     await pool.query('DELETE FROM users WHERE id = $1', [childId]);
+    await refreshSubscriptions(childId);
     await deleteChildLocationCache(childId);
 
     if (uidRow.rows[0]) {
@@ -547,15 +549,38 @@ childrenRouter.delete('/:id', async (req: AuthedRequest, res, next) => {
       return;
     }
 
-    await pool.query(
-      `DELETE FROM parent_children WHERE parent_id = $1 AND child_id = $2`,
-      [parentId, childId],
-    );
-    await pool.query(
-      `INSERT INTO audit_events (actor_id, subject_child_id, action, payload)
-       VALUES ($1, $2, 'child.unlinked', '{}'::jsonb)`,
-      [parentId, childId],
-    );
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Codes first: redeeming locks the code, then the parent link.
+      await client.query(
+        `UPDATE guardian_invites SET status = 'revoked'
+         WHERE child_id = $1 AND status = 'pending'`,
+        [childId],
+      );
+      await client.query(
+        `DELETE FROM parent_children WHERE parent_id = $1 AND child_id = $2`,
+        [parentId, childId],
+      );
+      await client.query(
+        `UPDATE child_approved_guardians
+         SET status = 'revoked', updated_at = now()
+         WHERE child_id = $1 AND status IN ('invited', 'active')`,
+        [childId],
+      );
+      await client.query(
+        `INSERT INTO audit_events (actor_id, subject_child_id, action, payload)
+         VALUES ($1, $2, 'child.unlinked', '{}'::jsonb)`,
+        [parentId, childId],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    await refreshSubscriptions(childId);
 
     res.json({ ok: true, childId });
   } catch (error) {

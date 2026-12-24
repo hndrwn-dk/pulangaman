@@ -4,6 +4,7 @@ import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
 import { hasRole } from '../middleware/roles.js';
 import { deleteFirebaseUser } from '../firebase/admin.js';
 import { deleteChildLocationCache } from '../redis/client.js';
+import { refreshSubscriptions } from '../ws/server.js';
 import {
   accountDeletionUserIds,
   selfDeletionError,
@@ -112,6 +113,7 @@ accountRouter.delete('/', requireAuth, async (req: AuthedRequest, res, next) => 
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
 
       await client.query('COMMIT');
+      await refreshSubscriptions(...idsToDelete);
 
       for (const child of primaryChildren) {
         await deleteChildLocationCache(child.id);

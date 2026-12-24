@@ -12,6 +12,9 @@ type Client = {
 
 const clients = new Set<Client>();
 
+/** Goes up when access is taken away, so a check that overlaps it is repeated. */
+let accessRevision = 0;
+
 function send(socket: WebSocket, event: string, payload: unknown) {
   if (socket.readyState === socket.OPEN) {
     socket.send(JSON.stringify({ event, payload }));
@@ -30,8 +33,17 @@ export function guardianAlertRoom(guardianId: string): string {
   return `guardian:${guardianId}`;
 }
 
-async function canSubscribe(userId: string | undefined, room: string): Promise<boolean> {
+async function canSubscribe(client: Client, room: string): Promise<boolean> {
+  const { userId, firebaseUid } = client;
   if (!userId) {
+    return false;
+  }
+  // The account may have been deleted, disabled or moved to another device.
+  const account = await pool.query(
+    `SELECT 1 FROM users WHERE id = $1 AND firebase_uid = $2 AND is_active = true`,
+    [userId, firebaseUid],
+  );
+  if (account.rowCount === 0) {
     return false;
   }
 
@@ -83,6 +95,48 @@ async function canSubscribe(userId: string | undefined, room: string): Promise<b
   return false;
 }
 
+async function subscribe(client: Client, room: string): Promise<boolean> {
+  for (;;) {
+    const revision = accessRevision;
+    if (!(await canSubscribe(client, room))) {
+      return false;
+    }
+    if (revision === accessRevision) {
+      client.rooms.add(room);
+      return true;
+    }
+  }
+}
+
+/**
+ * Re-checks live subscriptions after access to a child, or a user's own
+ * account, was taken away. Call it once the change is committed. A failed check
+ * drops the subscription; the client can subscribe again.
+ */
+export async function refreshSubscriptions(...ids: string[]): Promise<void> {
+  accessRevision += 1;
+  const checks: Array<Promise<void>> = [];
+  for (const client of clients) {
+    const ownsId = client.userId !== undefined && ids.includes(client.userId);
+    for (const room of client.rooms) {
+      if (!ownsId && !ids.some((id) => room === childRoom(id))) continue;
+      checks.push(
+        canSubscribe(client, room)
+          .catch((error) => {
+            console.error('ws_access_check_failed', { error });
+            return false;
+          })
+          .then((allowed) => {
+            if (!allowed && client.rooms.delete(room)) {
+              send(client.socket, 'unsubscribed', { room });
+            }
+          }),
+      );
+    }
+  }
+  await Promise.all(checks);
+}
+
 export function attachWebSocketServer(server: Server): WebSocketServer {
   const wss = new WebSocketServer({ server, path: '/ws' });
 
@@ -121,7 +175,22 @@ export function attachWebSocketServer(server: Server): WebSocketServer {
           userId: userResult.rows[0]?.id,
           rooms: new Set(),
         };
+        // The peer may have left while the token was being verified.
+        if (socket.readyState !== socket.OPEN) {
+          return;
+        }
         clients.add(client);
+        const expiry =
+          verified.expiresAt === undefined
+            ? undefined
+            : setTimeout(
+                () => socket.close(4401, 'token_expired'),
+                verified.expiresAt - Date.now(),
+              );
+        socket.on('close', () => {
+          clearTimeout(expiry);
+          clients.delete(client!);
+        });
 
         const handleMessage = async (raw: Buffer | ArrayBuffer | Buffer[] | string) => {
           try {
@@ -135,12 +204,10 @@ export function attachWebSocketServer(server: Server): WebSocketServer {
                 send(socket, 'error', { error: 'too_many_subscriptions' });
                 return;
               }
-              const allowed = await canSubscribe(client!.userId, message.room);
-              if (!allowed) {
+              if (!(await subscribe(client!, message.room))) {
                 send(socket, 'error', { error: 'forbidden_room', room: message.room });
                 return;
               }
-              client!.rooms.add(message.room);
               send(socket, 'subscribed', { room: message.room });
               return;
             }
@@ -168,12 +235,6 @@ export function attachWebSocketServer(server: Server): WebSocketServer {
         send(socket, 'connected', {
           firebaseUid: verified.uid,
           userId: client.userId ?? null,
-        });
-
-        socket.on('close', () => {
-          if (client) {
-            clients.delete(client);
-          }
         });
       } catch {
         socket.close(4401, 'invalid_token');

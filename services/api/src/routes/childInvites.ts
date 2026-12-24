@@ -12,6 +12,7 @@ import {
   recordInviteFailure,
 } from '../middleware/inviteAttemptLimit.js';
 import { rateLimit } from '../middleware/rateLimit.js';
+import { refreshSubscriptions } from '../ws/server.js';
 import { notifyParentChildJoined } from './childJoinNotify.js';
 
 export const childInvitesRouter = Router();
@@ -397,6 +398,9 @@ childInvitesRouter.post('/join', requireAppCheck, rateLimit, async (req, res, ne
 
       await client.query('COMMIT');
       clearInviteAttempts(attemptKey);
+      if (inviteRow.relink_child_id) {
+        await refreshSubscriptions(childId);
+      }
 
       await notifyParentChildJoined(inviteRow.parent_id, childId, displayName);
 
