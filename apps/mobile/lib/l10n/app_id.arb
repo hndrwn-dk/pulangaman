@@ -1847,5 +1847,81 @@
   "guardianLeaveNowSubtitle": "Akses langsung berhenti. Parent akan diberi tahu.",
   "guardianRequestParentLabel": "Minta parent yang hapus akses saya",
   "guardianRequestParentSubtitle": "Akses tetap aktif sampai parent menyetujui.",
-  "leaveRequestSent": "Permintaan terkirim. Akses tetap aktif sampai parent mencabutnya."
+  "leaveRequestSent": "Permintaan terkirim. Akses tetap aktif sampai parent mencabutnya.",
+  "schoolEnrollmentsTitle": "Sekolah",
+  "schoolMenuSubtitle": "Setujui sekolah yang boleh melihat anak",
+  "schoolPendingCount": "{count} permintaan menunggu",
+  "@schoolPendingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "schoolEmptyTitle": "Belum ada sekolah",
+  "schoolEmptyBody": "Permintaan dari sekolah akan muncul di sini untuk kamu setujui.",
+  "schoolLoadFailed": "Gagal memuat data sekolah.",
+  "schoolActionFailed": "Belum berhasil. Coba lagi.",
+  "schoolChildWithGrade": "{name}, kelas {grade}",
+  "@schoolChildWithGrade": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "grade": {
+        "type": "int"
+      }
+    }
+  },
+  "schoolRequestFor": "Ingin menambahkan {name}",
+  "@schoolRequestFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "schoolApprovedFor": "Sekolah {name} saat ini",
+  "@schoolApprovedFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "schoolApproveAction": "Setujui",
+  "schoolDeclineAction": "Tolak",
+  "schoolLeaveAction": "Keluar dari sekolah",
+  "schoolApproveTitle": "Setujui {school}?",
+  "@schoolApproveTitle": {
+    "placeholders": {
+      "school": {
+        "type": "String"
+      }
+    }
+  },
+  "schoolApproveBody": "Sekolah akan melihat nama, nomor telepon, kapan {name} terakhir aktif, dan apakah {name} ada di sekolah. Kontak sekolah juga menerima SMS saat tombol panik ditekan. Ini menggantikan sekolah sebelumnya.",
+  "@schoolApproveBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "schoolLeaveTitle": "Keluar dari {school}?",
+  "@schoolLeaveTitle": {
+    "placeholders": {
+      "school": {
+        "type": "String"
+      }
+    }
+  },
+  "schoolLeaveBody": "Sekolah tidak lagi melihat {name} dan tidak menerima SMS panik.",
+  "@schoolLeaveBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -3116,4 +3116,72 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get leaveRequestSent =>
       'Permintaan terkirim. Akses tetap aktif sampai parent mencabutnya.';
+
+  @override
+  String get schoolEnrollmentsTitle => 'Sekolah';
+
+  @override
+  String get schoolMenuSubtitle => 'Setujui sekolah yang boleh melihat anak';
+
+  @override
+  String schoolPendingCount(int count) {
+    return '$count permintaan menunggu';
+  }
+
+  @override
+  String get schoolEmptyTitle => 'Belum ada sekolah';
+
+  @override
+  String get schoolEmptyBody =>
+      'Permintaan dari sekolah akan muncul di sini untuk kamu setujui.';
+
+  @override
+  String get schoolLoadFailed => 'Gagal memuat data sekolah.';
+
+  @override
+  String get schoolActionFailed => 'Belum berhasil. Coba lagi.';
+
+  @override
+  String schoolChildWithGrade(String name, int grade) {
+    return '$name, kelas $grade';
+  }
+
+  @override
+  String schoolRequestFor(String name) {
+    return 'Ingin menambahkan $name';
+  }
+
+  @override
+  String schoolApprovedFor(String name) {
+    return 'Sekolah $name saat ini';
+  }
+
+  @override
+  String get schoolApproveAction => 'Setujui';
+
+  @override
+  String get schoolDeclineAction => 'Tolak';
+
+  @override
+  String get schoolLeaveAction => 'Keluar dari sekolah';
+
+  @override
+  String schoolApproveTitle(String school) {
+    return 'Setujui $school?';
+  }
+
+  @override
+  String schoolApproveBody(String name) {
+    return 'Sekolah akan melihat nama, nomor telepon, kapan $name terakhir aktif, dan apakah $name ada di sekolah. Kontak sekolah juga menerima SMS saat tombol panik ditekan. Ini menggantikan sekolah sebelumnya.';
+  }
+
+  @override
+  String schoolLeaveTitle(String school) {
+    return 'Keluar dari $school?';
+  }
+
+  @override
+  String schoolLeaveBody(String name) {
+    return 'Sekolah tidak lagi melihat $name dan tidak menerima SMS panik.';
+  }
 }

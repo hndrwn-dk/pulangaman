@@ -3120,4 +3120,72 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get leaveRequestSent =>
       'Request sent. Access stays active until the parent removes it.';
+
+  @override
+  String get schoolEnrollmentsTitle => 'School';
+
+  @override
+  String get schoolMenuSubtitle => 'Approve which school can see your child';
+
+  @override
+  String schoolPendingCount(int count) {
+    return '$count waiting for approval';
+  }
+
+  @override
+  String get schoolEmptyTitle => 'No school yet';
+
+  @override
+  String get schoolEmptyBody =>
+      'Requests from a school appear here for you to approve.';
+
+  @override
+  String get schoolLoadFailed => 'Could not load school requests.';
+
+  @override
+  String get schoolActionFailed => 'That did not work. Try again.';
+
+  @override
+  String schoolChildWithGrade(String name, int grade) {
+    return '$name, grade $grade';
+  }
+
+  @override
+  String schoolRequestFor(String name) {
+    return 'Wants to add $name';
+  }
+
+  @override
+  String schoolApprovedFor(String name) {
+    return 'Current school of $name';
+  }
+
+  @override
+  String get schoolApproveAction => 'Approve';
+
+  @override
+  String get schoolDeclineAction => 'Decline';
+
+  @override
+  String get schoolLeaveAction => 'Leave school';
+
+  @override
+  String schoolApproveTitle(String school) {
+    return 'Approve $school?';
+  }
+
+  @override
+  String schoolApproveBody(String name) {
+    return 'The school will see the name, phone number, when $name was last active and whether $name is at school. Its contact also gets an SMS when the panic button is used. This replaces any earlier school.';
+  }
+
+  @override
+  String schoolLeaveTitle(String school) {
+    return 'Leave $school?';
+  }
+
+  @override
+  String schoolLeaveBody(String name) {
+    return 'The school no longer sees $name and gets no panic SMS.';
+  }
 }

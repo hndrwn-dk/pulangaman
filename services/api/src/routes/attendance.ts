@@ -4,6 +4,7 @@ import { pool } from '../db/pool.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { isParentOfChild } from '../middleware/roles.js';
+import { isEnrolled } from '../services/schoolEnrollment.js';
 
 export const attendanceRouter = Router();
 attendanceRouter.use(requireAuth, rateLimit);
@@ -50,11 +51,7 @@ attendanceRouter.post('/manual', async (req: AuthedRequest, res, next) => {
       res.status(403).json({ error: 'parent_access_required' });
       return;
     }
-    const enrolled = await pool.query(
-      `SELECT 1 FROM school_roster WHERE school_id = $1 AND child_id = $2`,
-      [body.schoolId, body.childId],
-    );
-    if (enrolled.rowCount === 0) {
+    if (!(await isEnrolled(body.schoolId, body.childId))) {
       res.status(403).json({ error: 'school_not_linked' });
       return;
     }
