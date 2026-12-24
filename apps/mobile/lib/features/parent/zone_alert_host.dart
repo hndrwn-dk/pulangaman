@@ -96,7 +96,7 @@ class ParentZoneAlertHost extends ConsumerStatefulWidget {
 
 class _ParentZoneAlertHostState extends ConsumerState<ParentZoneAlertHost>
     with WidgetsBindingObserver {
-  final _ws = WsClient();
+  late final WsClient _ws;
   Set<String> _subscribed = {};
   ZoneArrivalNotice? _banner;
   Timer? _bannerClear;
@@ -106,16 +106,19 @@ class _ParentZoneAlertHostState extends ConsumerState<ParentZoneAlertHost>
   String? _panicAlertId;
   String? _panicChildId;
   String? _seenPanicAlertId;
-  bool _connecting = false;
   bool _panicBusy = false;
 
   @override
   void initState() {
     super.initState();
+    _ws = WsClient(
+      tokenProvider: ref.read(authControllerProvider.notifier).liveToken,
+    )..addHandler(_onWs);
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(() async {
-      await _connectWs(force: true);
+      _connectWs();
       await _pollActivePanic();
+      if (!mounted) return;
       _pollTimer = Timer.periodic(
         const Duration(seconds: 8),
         (_) => unawaited(_pollActivePanic()),
@@ -128,41 +131,23 @@ class _ParentZoneAlertHostState extends ConsumerState<ParentZoneAlertHost>
     WidgetsBinding.instance.removeObserver(this);
     _bannerClear?.cancel();
     _pollTimer?.cancel();
-    _ws.removeHandler(_onWs);
-    unawaited(_ws.disconnect());
+    _ws.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_connectWs(force: true));
+      _connectWs();
       unawaited(_pollActivePanic());
     }
   }
 
-  Future<void> _connectWs({bool force = false}) async {
-    if (_connecting) return;
-    final token = ref.read(authControllerProvider).token;
+  void _connectWs() {
+    _ws.connect();
     final userId = ref.read(authControllerProvider).userId;
-    if (token == null) return;
-
-    _connecting = true;
-    try {
-      if (force || !_ws.isConnected) {
-        _ws.addHandler(_onWs);
-        await _ws.connect(token);
-        _subscribed = {};
-      }
-      if (userId != null) {
-        _ws.subscribe('parent:$userId');
-      }
-      _syncSubscriptions();
-    } catch (_) {
-      // Will retry on resume / next poll cycle reconnect.
-    } finally {
-      _connecting = false;
-    }
+    if (userId != null) _ws.subscribe('parent:$userId');
+    _syncSubscriptions();
   }
 
   void _syncSubscriptions() {
@@ -224,9 +209,6 @@ class _ParentZoneAlertHostState extends ConsumerState<ParentZoneAlertHost>
   Future<void> _pollActivePanic() async {
     if (!mounted) return;
     try {
-      if (!_ws.isConnected) {
-        await _connectWs(force: true);
-      }
       final api = ref.read(apiClientProvider);
       final data = await api.get('/api/v1/panic/active');
       final alerts = (data['alerts'] as List?) ?? const [];
