@@ -8,6 +8,7 @@ import { guardianPresenceKey, getRedis } from '../redis/client.js';
 import {
   canViewChild,
   getActiveGuardianAccess,
+  isManagedChild,
   isParentOfChild,
   listViewableChildren,
   type GuardianAccessLevel,
@@ -137,6 +138,10 @@ guardiansRouter.post('/accept', async (req: AuthedRequest, res, next) => {
       .parse(req.body);
     if (!digits) {
       res.status(403).json({ error: 'verified_phone_required' });
+      return;
+    }
+    if (req.auth?.userId && (await isManagedChild(req.auth.userId))) {
+      res.status(403).json({ error: 'role_not_allowed' });
       return;
     }
 
