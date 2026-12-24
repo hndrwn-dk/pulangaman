@@ -91,7 +91,7 @@ document.getElementById('btnAddRoster').onclick = async () => {
       method: 'POST',
       body: JSON.stringify({ childId }),
     });
-    alert('Roster ditambahkan');
+    alert('Permintaan dikirim. Anak muncul di roster setelah orang tua menyetujui.');
     document.getElementById('btnLoadRoster').click();
   } catch (e) {
     alert(String(e.message || e));

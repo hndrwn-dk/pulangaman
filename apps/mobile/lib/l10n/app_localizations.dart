@@ -5515,6 +5515,108 @@ abstract class AppLocalizations {
   /// In id, this message translates to:
   /// **'Permintaan terkirim. Akses tetap aktif sampai parent mencabutnya.'**
   String get leaveRequestSent;
+
+  /// No description provided for @schoolEnrollmentsTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Sekolah'**
+  String get schoolEnrollmentsTitle;
+
+  /// No description provided for @schoolMenuSubtitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Setujui sekolah yang boleh melihat anak'**
+  String get schoolMenuSubtitle;
+
+  /// No description provided for @schoolPendingCount.
+  ///
+  /// In id, this message translates to:
+  /// **'{count} permintaan menunggu'**
+  String schoolPendingCount(int count);
+
+  /// No description provided for @schoolEmptyTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Belum ada sekolah'**
+  String get schoolEmptyTitle;
+
+  /// No description provided for @schoolEmptyBody.
+  ///
+  /// In id, this message translates to:
+  /// **'Permintaan dari sekolah akan muncul di sini untuk kamu setujui.'**
+  String get schoolEmptyBody;
+
+  /// No description provided for @schoolLoadFailed.
+  ///
+  /// In id, this message translates to:
+  /// **'Gagal memuat data sekolah.'**
+  String get schoolLoadFailed;
+
+  /// No description provided for @schoolActionFailed.
+  ///
+  /// In id, this message translates to:
+  /// **'Belum berhasil. Coba lagi.'**
+  String get schoolActionFailed;
+
+  /// No description provided for @schoolChildWithGrade.
+  ///
+  /// In id, this message translates to:
+  /// **'{name}, kelas {grade}'**
+  String schoolChildWithGrade(String name, int grade);
+
+  /// No description provided for @schoolRequestFor.
+  ///
+  /// In id, this message translates to:
+  /// **'Ingin menambahkan {name}'**
+  String schoolRequestFor(String name);
+
+  /// No description provided for @schoolApprovedFor.
+  ///
+  /// In id, this message translates to:
+  /// **'Sekolah {name} saat ini'**
+  String schoolApprovedFor(String name);
+
+  /// No description provided for @schoolApproveAction.
+  ///
+  /// In id, this message translates to:
+  /// **'Setujui'**
+  String get schoolApproveAction;
+
+  /// No description provided for @schoolDeclineAction.
+  ///
+  /// In id, this message translates to:
+  /// **'Tolak'**
+  String get schoolDeclineAction;
+
+  /// No description provided for @schoolLeaveAction.
+  ///
+  /// In id, this message translates to:
+  /// **'Keluar dari sekolah'**
+  String get schoolLeaveAction;
+
+  /// No description provided for @schoolApproveTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Setujui {school}?'**
+  String schoolApproveTitle(String school);
+
+  /// No description provided for @schoolApproveBody.
+  ///
+  /// In id, this message translates to:
+  /// **'Sekolah akan melihat nama, nomor telepon, kapan {name} terakhir aktif, dan apakah {name} ada di sekolah. Kontak sekolah juga menerima SMS saat tombol panik ditekan. Ini menggantikan sekolah sebelumnya.'**
+  String schoolApproveBody(String name);
+
+  /// No description provided for @schoolLeaveTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Keluar dari {school}?'**
+  String schoolLeaveTitle(String school);
+
+  /// No description provided for @schoolLeaveBody.
+  ///
+  /// In id, this message translates to:
+  /// **'Sekolah tidak lagi melihat {name} dan tidak menerima SMS panik.'**
+  String schoolLeaveBody(String name);
 }
 
 class _AppLocalizationsDelegate
