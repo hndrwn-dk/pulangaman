@@ -68,6 +68,10 @@ accountRouter.delete('/', requireAuth, async (req: AuthedRequest, res, next) => 
       return;
     }
 
+    let primaryChildren: Array<{ id: string; name: string }>;
+    let idsToDelete: string[];
+    let firebaseUids: string[];
+
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -87,13 +91,14 @@ accountRouter.delete('/', requireAuth, async (req: AuthedRequest, res, next) => 
          FOR UPDATE OF u`,
         [userId],
       );
-      const primaryChildren = primaryChildrenResult.rows;
+      primaryChildren = primaryChildrenResult.rows;
 
-      const idsToDelete = accountDeletionUserIds(userId, primaryChildren);
+      idsToDelete = accountDeletionUserIds(userId, primaryChildren);
       const uidRows = await client.query<{ firebase_uid: string }>(
         `SELECT firebase_uid FROM users WHERE id = ANY($1::uuid[])`,
         [idsToDelete],
       );
+      firebaseUids = uidRows.rows.map((row) => row.firebase_uid);
 
       await client.query(
         `INSERT INTO audit_events (actor_id, subject_child_id, action, payload)
@@ -113,22 +118,23 @@ accountRouter.delete('/', requireAuth, async (req: AuthedRequest, res, next) => 
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
 
       await client.query('COMMIT');
-      await refreshSubscriptions(...idsToDelete);
-
-      for (const child of primaryChildren) {
-        await deleteChildLocationCache(child.id);
-      }
-      for (const row of uidRows.rows) {
-        await deleteFirebaseUser(row.firebase_uid);
-      }
-
-      res.status(204).send();
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
     } finally {
       client.release();
     }
+
+    await refreshSubscriptions(...idsToDelete);
+
+    for (const child of primaryChildren) {
+      await deleteChildLocationCache(child.id);
+    }
+    for (const uid of firebaseUids) {
+      await deleteFirebaseUser(uid);
+    }
+
+    res.status(204).send();
   } catch (error) {
     next(error);
   }

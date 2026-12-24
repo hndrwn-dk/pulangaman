@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, mock } from 'node:test';
+import type { PoolClient } from 'pg';
 import { WebSocket } from 'ws';
 import { apiHarness, type TestUser } from '../testSupport/apiHarness.js';
 import { installFakeFirebase } from '../testSupport/fakeFirebase.js';
@@ -85,6 +86,47 @@ async function familyWithGuardian() {
   const guardian = await api.makeUser(['guardian']);
   await api.linkGuardian(guardian, family);
   return { ...family, guardian };
+}
+
+/** Records pool queries, split by whether a checked-out client is still held. */
+async function trackPoolUse() {
+  const { pool } = await import('../db/pool.js');
+  const whileHeld: string[] = [];
+  const whileFree: string[] = [];
+  let checkouts = 0;
+  let held = 0;
+
+  const connect = pool.connect.bind(pool) as (...args: unknown[]) => Promise<PoolClient>;
+  mock.method(pool, 'connect', (...args: unknown[]) => {
+    // pool.query checks out its own client through the callback form.
+    if (args.length > 0) return connect(...args);
+    return connect().then((client) => {
+      checkouts += 1;
+      held += 1;
+      const release = client.release;
+      client.release = (error) => {
+        held -= 1;
+        release(error);
+      };
+      return client;
+    });
+  });
+
+  const query = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
+  mock.method(pool, 'query', (...args: unknown[]) => {
+    (held > 0 ? whileHeld : whileFree).push(String(args[0]));
+    return query(...args);
+  });
+
+  return {
+    /** The request used one client, and the follow-up query ran without it. */
+    assertReleasedBefore(followUp: string) {
+      assert.equal(checkouts, 1);
+      assert.equal(held, 0);
+      assert.deepEqual(whileHeld, []);
+      assert.ok(whileFree.some((sql) => sql.includes(followUp)), `no query matched ${followUp}`);
+    },
+  };
 }
 
 describe('live subscriptions follow access', () => {
@@ -220,5 +262,65 @@ describe('live connection lifetime', () => {
       new Promise((resolve) => setTimeout(() => resolve('still open'), 4000)),
     ]);
     assert.equal(code, 4401);
+  });
+});
+
+describe('request connections are released before follow-up work', () => {
+  const accountCheck = 'FROM users WHERE id = $1 AND firebase_uid = $2';
+
+  api.test('account deletion', async () => {
+    const { child, guardian } = await familyWithGuardian();
+    const live = await watch(guardian, child);
+    const use = await trackPoolUse();
+    const res = await api.call('DELETE', '/account', tokenFor(guardian));
+    assert.equal(res.status, 204);
+    use.assertReleasedBefore(accountCheck);
+    assert.equal(await live.receives(room(child)), false);
+  });
+
+  api.test('joining as a new child', async () => {
+    const parent = await api.makeUser(['parent']);
+    const invite = await api.call('POST', '/child-invites', tokenFor(parent), {});
+    assert.equal(invite.status, 201);
+    const use = await trackPoolUse();
+    const joined = await api.call('POST', '/child-invites/join', 'none', {
+      code: invite.body.code,
+      name: 'Child',
+    });
+    api.track(joined.body.userId);
+    assert.equal(joined.status, 201);
+    use.assertReleasedBefore('SELECT fcm_token FROM devices');
+  });
+
+  api.test('joining as an existing child', async () => {
+    const { parent, child } = await api.makeFamily();
+    await watch(child, child);
+    const invite = await api.call('POST', '/child-invites', tokenFor(parent), {
+      relinkChildId: child.id,
+    });
+    assert.equal(invite.status, 201);
+    const use = await trackPoolUse();
+    const joined = await api.call('POST', '/child-invites/join', 'none', {
+      code: invite.body.code,
+      name: 'Child',
+    });
+    assert.equal(joined.status, 201);
+    use.assertReleasedBefore(accountCheck);
+  });
+
+  api.test('redeeming a guardian invite', async () => {
+    const { parent, child } = await api.makeFamily();
+    const guardian = await api.makeUser(['guardian']);
+    const invite = await api.call('POST', '/guardian-invites', tokenFor(parent), {
+      childId: child.id,
+    });
+    assert.equal(invite.status, 201);
+    const use = await trackPoolUse();
+    const res = await api.call('POST', '/guardian-invites/redeem', tokenFor(guardian), {
+      code: invite.body.code,
+    });
+    assert.equal(res.status, 201);
+    assert.deepEqual(res.body.childNames, ['Harness']);
+    use.assertReleasedBefore('SELECT id, name FROM users');
   });
 });
