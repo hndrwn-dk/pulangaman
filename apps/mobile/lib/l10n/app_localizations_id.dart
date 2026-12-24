@@ -3172,7 +3172,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String schoolApproveBody(String name) {
-    return 'Sekolah akan melihat nama, nomor telepon, kapan $name terakhir aktif, dan apakah $name ada di sekolah. Kontak sekolah juga menerima SMS saat tombol panik ditekan. Ini menggantikan sekolah sebelumnya.';
+    return 'Sekolah akan melihat nama, nomor telepon, kapan $name terakhir aktif, dan apakah $name ada di rumah, di sekolah, atau di perjalanan. Kontak sekolah juga menerima SMS saat tombol panik ditekan. Ini menggantikan sekolah sebelumnya.';
   }
 
   @override

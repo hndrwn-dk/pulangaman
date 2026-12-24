@@ -3176,7 +3176,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String schoolApproveBody(String name) {
-    return 'The school will see the name, phone number, when $name was last active and whether $name is at school. Its contact also gets an SMS when the panic button is used. This replaces any earlier school.';
+    return 'The school will see the name, phone number, when $name was last active and whether $name is at home, at school or on the way. Its contact also gets an SMS when the panic button is used. This replaces any earlier school.';
   }
 
   @override

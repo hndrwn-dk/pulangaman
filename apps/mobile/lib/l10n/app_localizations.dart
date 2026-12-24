@@ -5603,7 +5603,7 @@ abstract class AppLocalizations {
   /// No description provided for @schoolApproveBody.
   ///
   /// In id, this message translates to:
-  /// **'Sekolah akan melihat nama, nomor telepon, kapan {name} terakhir aktif, dan apakah {name} ada di sekolah. Kontak sekolah juga menerima SMS saat tombol panik ditekan. Ini menggantikan sekolah sebelumnya.'**
+  /// **'Sekolah akan melihat nama, nomor telepon, kapan {name} terakhir aktif, dan apakah {name} ada di rumah, di sekolah, atau di perjalanan. Kontak sekolah juga menerima SMS saat tombol panik ditekan. Ini menggantikan sekolah sebelumnya.'**
   String schoolApproveBody(String name);
 
   /// No description provided for @schoolLeaveTitle.

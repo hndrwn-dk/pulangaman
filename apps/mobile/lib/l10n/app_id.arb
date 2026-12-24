@@ -1900,7 +1900,7 @@
       }
     }
   },
-  "schoolApproveBody": "Sekolah akan melihat nama, nomor telepon, kapan {name} terakhir aktif, dan apakah {name} ada di sekolah. Kontak sekolah juga menerima SMS saat tombol panik ditekan. Ini menggantikan sekolah sebelumnya.",
+  "schoolApproveBody": "Sekolah akan melihat nama, nomor telepon, kapan {name} terakhir aktif, dan apakah {name} ada di rumah, di sekolah, atau di perjalanan. Kontak sekolah juga menerima SMS saat tombol panik ditekan. Ini menggantikan sekolah sebelumnya.",
   "@schoolApproveBody": {
     "placeholders": {
       "name": {
