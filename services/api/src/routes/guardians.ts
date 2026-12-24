@@ -171,6 +171,10 @@ guardiansRouter.post('/accept', async (req: AuthedRequest, res, next) => {
         res.status(403).json({ error: 'user_profile_required' });
         return;
       }
+      // Hold the parent link so an unlink cannot finish while this is open.
+      await client.query(`SELECT 1 FROM parent_children WHERE child_id = $1 FOR SHARE`, [
+        body.childId,
+      ]);
       await claimPhoneInvites(client, guardianId, digits);
 
       await client.query(

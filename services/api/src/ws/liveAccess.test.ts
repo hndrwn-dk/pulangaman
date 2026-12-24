@@ -155,6 +155,19 @@ describe('live subscriptions follow access', () => {
     assert.equal(await live.receives(room(child)), false);
   });
 
+  api.test('ids match regardless of letter case', async () => {
+    const { child, guardian } = await familyWithGuardian();
+    const live = await watch(guardian, child);
+    const upperRoom = `child:${child.id.toUpperCase()}`;
+    assert.equal((await live.ask(upperRoom)).event, 'subscribed');
+    const res = await api.call('POST', '/guardians/leave', tokenFor(guardian), {
+      childId: child.id.toUpperCase(),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(await live.receives(room(child)), false);
+    assert.equal(await live.receives(upperRoom), false);
+  });
+
   api.test('child unlink ends parent and guardian subscriptions', async () => {
     const { parent, child, guardian } = await familyWithGuardian();
     const parentLive = await watch(parent, child);
