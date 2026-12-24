@@ -115,11 +115,14 @@ async function subscribe(client: Client, room: string): Promise<boolean> {
  */
 export async function refreshSubscriptions(...ids: string[]): Promise<void> {
   accessRevision += 1;
+  // Request ids and room names keep the caller's letter case; Postgres ignores it.
+  const changed = new Set(ids.map((id) => id.toLowerCase()));
+  const changedRooms = new Set([...changed].map(childRoom));
   const checks: Array<Promise<void>> = [];
   for (const client of clients) {
-    const ownsId = client.userId !== undefined && ids.includes(client.userId);
+    const ownsId = client.userId !== undefined && changed.has(client.userId);
     for (const room of client.rooms) {
-      if (!ownsId && !ids.some((id) => room === childRoom(id))) continue;
+      if (!ownsId && !changedRooms.has(room.toLowerCase())) continue;
       checks.push(
         canSubscribe(client, room)
           .catch((error) => {
