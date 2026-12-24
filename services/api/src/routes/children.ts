@@ -157,7 +157,6 @@ childrenRouter.post('/', async (req: AuthedRequest, res, next) => {
 
     await ensureFirebaseUser({
       uid: firebaseUid,
-      phone: body.phone.startsWith('+') ? body.phone : undefined,
       displayName: responseName,
     });
     const tokenResult = await createChildCustomToken(firebaseUid);
