@@ -41,7 +41,12 @@ export function createApp() {
 
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        directives: {
+          // Local development serves the static pages over plain HTTP.
+          upgradeInsecureRequests: config.NODE_ENV === 'production' ? [] : null,
+        },
+      },
     }),
   );
   app.use(

@@ -50,6 +50,14 @@ attendanceRouter.post('/manual', async (req: AuthedRequest, res, next) => {
       res.status(403).json({ error: 'parent_access_required' });
       return;
     }
+    const enrolled = await pool.query(
+      `SELECT 1 FROM school_roster WHERE school_id = $1 AND child_id = $2`,
+      [body.schoolId, body.childId],
+    );
+    if (enrolled.rowCount === 0) {
+      res.status(403).json({ error: 'school_not_linked' });
+      return;
+    }
 
     const result = await pool.query<{ id: string }>(
       `INSERT INTO attendance_events
