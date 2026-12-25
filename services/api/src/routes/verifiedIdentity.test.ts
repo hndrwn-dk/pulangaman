@@ -175,4 +175,89 @@ describe('guardian invite by phone', () => {
     assert.equal((await session(token)).status, 201);
     assert.equal(await api.guardianStatus(guardian, child), 'active');
   });
+
+  /** An active guardian (as after redeeming a code) with an unused invite for the same number. */
+  async function guardianWithOpenInvite() {
+    const phone = api.phone();
+    const guardian = await api.makeUser(['guardian'], phone);
+    const family = await invite(phone);
+    await api.linkGuardian(guardian, family);
+    const token = firebase.phoneToken(guardian.uid, phone);
+    const parentToken = firebase.phoneToken(family.parent.uid, family.parent.phone);
+    const childId = family.child.id;
+    const remove = {
+      revoke: () =>
+        api.call('POST', '/guardians/revoke', parentToken, { childId, guardianId: guardian.id }),
+      leave: () => api.call('POST', '/guardians/leave', token, { childId }),
+    };
+    const accept = (as = token) => api.call('POST', '/guardians/accept', as, { childId });
+    return { ...family, phone, guardian, token, parentToken, remove, accept };
+  }
+
+  for (const how of ['revoke', 'leave'] as const) {
+    api.test(`an unused invite ends with the guardian link (${how})`, async () => {
+      const f = await guardianWithOpenInvite();
+      const removed = await f.remove[how]();
+      assert.equal(removed.status, 200);
+      assert.equal(removed.body.guardian_id, f.guardian.id);
+
+      const list = await api.call('GET', `/guardians?childId=${f.child.id}`, f.parentToken);
+      const statuses = (list.body.guardians as Array<{ status: string }>).map((g) => g.status);
+      assert.deepEqual(statuses, ['revoked', 'revoked']);
+      assert.deepEqual(invited(await api.call('GET', '/guardians/invites', f.token)), []);
+      assert.equal((await f.accept()).status, 404);
+      assert.equal(await api.guardianStatus(f.guardian, f.child), 'revoked');
+    });
+  }
+
+  api.test('an older invite does not outlive a revoke when the stored number differs', async () => {
+    const f = await guardianWithOpenInvite();
+    await api.query(`UPDATE users SET phone = $2 WHERE id = $1`, [f.guardian.id, api.phone()]);
+    assert.equal((await f.remove.revoke()).status, 200);
+
+    assert.deepEqual(invited(await api.call('GET', '/guardians/invites', f.token)), []);
+    assert.equal((await f.accept()).status, 404);
+    assert.equal((await session(f.token)).status, 201);
+    assert.equal(await api.guardianStatus(f.guardian, f.child), 'revoked');
+  });
+
+  api.test('a new account with the number cannot use the ended invite', async () => {
+    const f = await guardianWithOpenInvite();
+    await f.remove.revoke();
+    await api.query(`DELETE FROM users WHERE id = $1`, [f.guardian.id]);
+    const token = firebase.phoneToken(uid(), f.phone);
+    api.track((await session(token)).body.userId);
+    assert.equal((await f.accept(token)).status, 404);
+  });
+
+  api.test('a guardian invited again after a revoke can accept', async () => {
+    const f = await guardianWithOpenInvite();
+    await f.remove.revoke();
+    await f.send();
+    assert.deepEqual(invited(await api.call('GET', '/guardians/invites', f.token)), [f.child.id]);
+    assert.equal((await f.accept()).status, 200);
+    assert.equal(await api.guardianStatus(f.guardian, f.child), 'active');
+  });
+
+  api.test('a revoke leaves invites for other numbers and children alone', async () => {
+    const f = await guardianWithOpenInvite();
+    const elsewhere = await invite(f.phone);
+    const res = await api.call('POST', '/guardians/invite', f.parentToken, {
+      childId: f.child.id,
+      guardianPhone: api.phone(),
+      guardianName: 'Someone else',
+    });
+    api.track(res.body.guardianId);
+    await f.remove.revoke();
+
+    const other = await api.query<{ status: string }>(
+      `SELECT status::text AS status FROM child_approved_guardians
+       WHERE guardian_id = $1 AND child_id = $2`,
+      [res.body.guardianId, f.child.id],
+    );
+    assert.equal(other.rows[0].status, 'invited');
+    assert.deepEqual(invited(await api.call('GET', '/guardians/invites', f.token)), [
+      elsewhere.child.id,
+    ]);
+  });
 });
