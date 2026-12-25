@@ -48,12 +48,12 @@ policiesRouter.post('/device', async (req: AuthedRequest, res, next) => {
           usage_access_granted, accessibility_enabled)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (installation_id) DO UPDATE SET
-         child_id = EXCLUDED.child_id,
          device_name = EXCLUDED.device_name,
          app_version = EXCLUDED.app_version,
          usage_access_granted = EXCLUDED.usage_access_granted,
          accessibility_enabled = EXCLUDED.accessibility_enabled,
          last_seen_at = now()
+       WHERE child_devices.child_id = EXCLUDED.child_id
        RETURNING id`,
       [
         childId,
@@ -64,6 +64,10 @@ policiesRouter.post('/device', async (req: AuthedRequest, res, next) => {
         body.accessibilityEnabled,
       ],
     );
+    if (result.rowCount === 0) {
+      res.status(409).json({ error: 'device_already_registered' });
+      return;
+    }
     res.status(201).json({ id: result.rows[0].id });
   } catch (error) {
     next(error);
@@ -206,6 +210,15 @@ policiesRouter.post('/ack', async (req: AuthedRequest, res, next) => {
     );
     if (device.rowCount === 0) {
       res.status(404).json({ error: 'device_not_found' });
+      return;
+    }
+    const policy = await pool.query(
+      `SELECT 1 FROM device_policies
+       WHERE id = $1 AND child_id = $2 AND version = $3`,
+      [body.policyId, childId, body.version],
+    );
+    if (policy.rowCount === 0) {
+      res.status(404).json({ error: 'policy_not_found' });
       return;
     }
     await pool.query(

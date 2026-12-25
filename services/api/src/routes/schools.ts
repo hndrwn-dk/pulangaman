@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { pool } from '../db/pool.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
+import { hasRole } from '../middleware/roles.js';
 import { sendSms } from '../services/sms.js';
 
 export const schoolsRouter = Router();
@@ -34,6 +35,10 @@ schoolsRouter.post('/', async (req: AuthedRequest, res, next) => {
       res.status(403).json({ error: 'user_profile_required' });
       return;
     }
+    if (!(await hasRole(userId, ['school_admin']))) {
+      res.status(403).json({ error: 'school_admin_required' });
+      return;
+    }
 
     const body = createSchoolSchema.parse(req.body);
     const client = await pool.connect();
@@ -61,12 +66,6 @@ schoolsRouter.post('/', async (req: AuthedRequest, res, next) => {
       );
       const schoolId = school.rows[0].id;
 
-      await client.query(
-        `INSERT INTO user_roles (user_id, role)
-         VALUES ($1, 'school_admin')
-         ON CONFLICT DO NOTHING`,
-        [userId],
-      );
       await client.query(
         `INSERT INTO school_admins (school_id, user_id) VALUES ($1, $2)`,
         [schoolId, userId],
