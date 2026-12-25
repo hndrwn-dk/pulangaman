@@ -41,7 +41,7 @@ class ParentHomeScreen extends ConsumerStatefulWidget {
 
 class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
     with WidgetsBindingObserver {
-  final _ws = WsClient();
+  late final WsClient _ws;
   final _kabarRead = KabarReadStore();
   final List<ChildKabarMessage> _messages = [];
   Set<String> _subscribedChildren = {};
@@ -62,6 +62,9 @@ class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _ws = WsClient(
+      tokenProvider: ref.read(authControllerProvider.notifier).liveToken,
+    )..addHandler(_onWs);
     Future.microtask(() async {
       await _kabarRead.load();
       await ref.read(childrenControllerProvider.notifier).bootstrap();
@@ -69,7 +72,8 @@ class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
       await _loadMessages();
       await _loadLocations();
       await _loadEmpActivation();
-      await _connectWs();
+      if (!mounted) return;
+      _connectWs();
       await _checkWeeklyDigest();
       _locationPoll?.cancel();
       _locationPoll = Timer.periodic(
@@ -104,8 +108,7 @@ class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _locationPoll?.cancel();
-    _ws.removeHandler(_onWs);
-    unawaited(_ws.disconnect());
+    _ws.dispose();
     super.dispose();
   }
 
@@ -115,7 +118,8 @@ class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
       ref.read(childrenControllerProvider.notifier).refresh();
       unawaited(_loadMessages());
       unawaited(_loadLocations());
-      unawaited(_connectWs());
+      if (!_ws.isConnected) _ws.connect();
+      _syncSubscriptions();
       unawaited(_checkWeeklyDigest());
     }
   }
@@ -223,16 +227,9 @@ class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
     } catch (_) {}
   }
 
-  Future<void> _connectWs() async {
-    final token = ref.read(authControllerProvider).token;
-    if (token == null) return;
-    try {
-      if (!_ws.isConnected) {
-        await _ws.connect(token);
-        _ws.addHandler(_onWs);
-      }
-      _syncSubscriptions();
-    } catch (_) {}
+  void _connectWs() {
+    _ws.connect();
+    _syncSubscriptions();
   }
 
   void _syncSubscriptions() {

@@ -23,7 +23,7 @@ class LiveMapScreen extends ConsumerStatefulWidget {
 }
 
 class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
-  final _ws = WsClient();
+  late final WsClient _ws;
   GoogleMapController? _mapController;
   final List<LatLng> _trail = [];
   LatLng? _position;
@@ -42,6 +42,9 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
   @override
   void initState() {
     super.initState();
+    _ws = WsClient(
+      tokenProvider: ref.read(authControllerProvider.notifier).liveToken,
+    )..addHandler(_onWs);
     Future.microtask(_bootstrap);
   }
 
@@ -49,12 +52,9 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
     await _loadHomeZone();
     await _fetchHistory();
     await _fetchLocation();
-    final token = ref.read(authControllerProvider).token;
-    if (token != null) {
-      await _ws.connect(token);
-      _ws.addHandler(_onWs);
-      _ws.subscribe('child:${widget.child.id}');
-    }
+    if (!mounted) return;
+    _ws.connect();
+    _ws.subscribe('child:${widget.child.id}');
     _poll = Timer.periodic(const Duration(seconds: 10), (_) => _fetchLocation());
   }
 
@@ -400,8 +400,7 @@ class _LiveMapScreenState extends ConsumerState<LiveMapScreen> {
     _poll?.cancel();
     _kabarClear?.cancel();
     _mapController?.dispose();
-    _ws.removeHandler(_onWs);
-    unawaited(_ws.disconnect());
+    _ws.dispose();
     super.dispose();
   }
 

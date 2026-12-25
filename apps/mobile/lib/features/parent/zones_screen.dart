@@ -105,7 +105,7 @@ class _PlacesHubScreenState extends ConsumerState<PlacesHubScreen> {
   bool _tripLoading = false;
   bool _editMode = false;
   final _searchCtrl = TextEditingController();
-  final _ws = WsClient();
+  late final WsClient _ws;
   String _query = '';
   final Map<String, ChildGender> _genders = {};
 
@@ -128,6 +128,9 @@ class _PlacesHubScreenState extends ConsumerState<PlacesHubScreen> {
   void initState() {
     super.initState();
     _selectedChildId = widget.lockedChild?.id;
+    _ws = WsClient(
+      tokenProvider: ref.read(authControllerProvider.notifier).liveToken,
+    )..addHandler(_onWs);
     _searchCtrl.addListener(() {
       setState(() => _query = _searchCtrl.text.trim().toLowerCase());
     });
@@ -135,27 +138,21 @@ class _PlacesHubScreenState extends ConsumerState<PlacesHubScreen> {
       await ref.read(childrenControllerProvider.notifier).bootstrap();
       await _loadGenders();
       await _reloadForSelected();
-      await _connectWs();
+      if (mounted) _connectWs();
     });
   }
 
   @override
   void dispose() {
     _searchCtrl.dispose();
-    _ws.removeHandler(_onWs);
-    unawaited(_ws.disconnect());
+    _ws.dispose();
     super.dispose();
   }
 
-  Future<void> _connectWs() async {
-    final token = ref.read(authControllerProvider).token;
-    if (token == null) return;
-    try {
-      await _ws.connect(token);
-      _ws.addHandler(_onWs);
-      final child = _selected;
-      if (child != null) _ws.subscribe('child:${child.id}');
-    } catch (_) {}
+  void _connectWs() {
+    _ws.connect();
+    final child = _selected;
+    if (child != null) _ws.subscribe('child:${child.id}');
   }
 
   void _onWs(String event, Map<String, dynamic> payload) {
@@ -2265,7 +2262,8 @@ class PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
             boxShadow: [VisualRefreshColors.dialogShadow],
           ),
-          child: sheet,
+          // Result tiles need a Material above the fill to show their ink.
+          child: Material(type: MaterialType.transparency, child: sheet),
         ),
       );
     }
