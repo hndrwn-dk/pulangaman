@@ -969,7 +969,8 @@ class _SectionCard extends StatelessWidget {
           width: refresh ? 0.5 : 1,
         ),
       ),
-      child: child,
+      // Tiles paint ink on the nearest Material, so give them one above the fill.
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }
