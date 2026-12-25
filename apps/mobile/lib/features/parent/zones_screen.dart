@@ -2265,7 +2265,8 @@ class PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
             boxShadow: [VisualRefreshColors.dialogShadow],
           ),
-          child: sheet,
+          // Result tiles need a Material above the fill to show their ink.
+          child: Material(type: MaterialType.transparency, child: sheet),
         ),
       );
     }
