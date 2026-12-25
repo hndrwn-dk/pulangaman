@@ -16,7 +16,12 @@ import {
 import { refreshSubscriptions } from '../ws/server.js';
 import { phoneDigits } from './authIdentity.js';
 import { guardianLeaveAuditAction } from './guardianLeaveLogic.js';
-import { callerPhoneDigits, claimPhoneInvites, lockPendingUsers } from './phoneInvites.js';
+import {
+  callerPhoneDigits,
+  claimPhoneInvites,
+  endGuardianLink,
+  lockPendingUsers,
+} from './phoneInvites.js';
 
 export const guardiansRouter = Router();
 
@@ -267,14 +272,8 @@ guardiansRouter.post('/revoke', async (req: AuthedRequest, res, next) => {
       return;
     }
 
-    const result = await pool.query(
-      `UPDATE child_approved_guardians
-       SET status = 'revoked', updated_at = now()
-       WHERE child_id = $1 AND guardian_id = $2 AND status IN ('invited', 'active')
-       RETURNING child_id, guardian_id, status, access_level`,
-      [body.childId, body.guardianId],
-    );
-    if (result.rowCount === 0) {
+    const ended = await endGuardianLink(body.childId, body.guardianId);
+    if (!ended) {
       res.status(404).json({ error: 'guardian_not_found' });
       return;
     }
@@ -286,7 +285,7 @@ guardiansRouter.post('/revoke', async (req: AuthedRequest, res, next) => {
       [parentId, body.childId, JSON.stringify({ guardianId: body.guardianId })],
     );
 
-    res.json(result.rows[0]);
+    res.json(ended);
   } catch (error) {
     next(error);
   }
@@ -473,7 +472,10 @@ guardiansRouter.get('/invites', async (req: AuthedRequest, res, next) => {
            AND NOT EXISTS (
              SELECT 1 FROM child_approved_guardians own
              WHERE own.guardian_id = $1 AND own.child_id = cag.child_id
-               AND own.status = 'active'
+               AND (
+                 own.status = 'active'
+                 OR (own.status = 'revoked' AND own.updated_at >= cag.updated_at)
+               )
            )
          ORDER BY cag.child_id, cag.updated_at DESC
        ) open_invites
@@ -541,14 +543,8 @@ guardiansRouter.post('/leave', async (req: AuthedRequest, res, next) => {
       res.status(403).json({ error: 'user_profile_required' });
       return;
     }
-    const result = await pool.query(
-      `UPDATE child_approved_guardians
-       SET status = 'revoked', updated_at = now()
-       WHERE child_id = $1 AND guardian_id = $2 AND status IN ('invited', 'active')
-       RETURNING child_id, guardian_id, status`,
-      [body.childId, guardianId],
-    );
-    if (result.rowCount === 0) {
+    const ended = await endGuardianLink(body.childId, guardianId);
+    if (!ended) {
       res.status(404).json({ error: 'guardian_link_not_found' });
       return;
     }
@@ -572,7 +568,11 @@ guardiansRouter.post('/leave', async (req: AuthedRequest, res, next) => {
       ).catch((err) => console.error('guardian_left_notify_failed', { err }));
     }
 
-    res.json(result.rows[0]);
+    res.json({
+      child_id: ended.child_id,
+      guardian_id: ended.guardian_id,
+      status: ended.status,
+    });
   } catch (error) {
     next(error);
   }
