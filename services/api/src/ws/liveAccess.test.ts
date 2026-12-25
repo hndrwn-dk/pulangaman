@@ -1,78 +1,23 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, mock } from 'node:test';
 import type { PoolClient } from 'pg';
-import { WebSocket } from 'ws';
 import { apiHarness, type TestUser } from '../testSupport/apiHarness.js';
 import { installFakeFirebase } from '../testSupport/fakeFirebase.js';
+import { liveClients, type LiveClient } from '../testSupport/liveClient.js';
 
 process.env.FIREBASE_PROJECT_ID = 'test-project';
 
 const firebase = installFakeFirebase();
 const api = apiHarness();
-const open: WebSocket[] = [];
-
-type Frame = { event: string; payload: { room?: string; [key: string]: unknown } };
+const { connect, closeAll } = liveClients(api.wsUrl);
 
 afterEach(() => {
-  for (const socket of open.splice(0)) socket.terminate();
+  closeAll();
   mock.restoreAll();
 });
 
 const tokenFor = (user: TestUser) => firebase.phoneToken(user.uid, user.phone);
 const room = (child: TestUser) => `child:${child.id}`;
-
-class LiveClient {
-  readonly frames: Frame[] = [];
-  readonly closed: Promise<number>;
-  private readonly waiters = new Set<() => void>();
-
-  constructor(private readonly socket: WebSocket) {
-    socket.on('message', (raw) => {
-      this.frames.push(JSON.parse(String(raw)) as Frame);
-      for (const wake of this.waiters) wake();
-    });
-    this.closed = new Promise((resolve) => socket.on('close', (code) => resolve(code)));
-  }
-
-  waitFor(match: (frame: Frame) => boolean): Promise<Frame> {
-    return new Promise((resolve) => {
-      const check = () => {
-        const found = this.frames.find(match);
-        if (!found) return;
-        this.waiters.delete(check);
-        resolve(found);
-      };
-      this.waiters.add(check);
-      check();
-    });
-  }
-
-  ask(roomName: string): Promise<Frame> {
-    this.socket.send(JSON.stringify({ action: 'subscribe', room: roomName }));
-    return this.waitFor(
-      (f) => (f.event === 'subscribed' || f.event === 'error') && f.payload.room === roomName,
-    );
-  }
-
-  /** True when a broadcast to the room reaches this client. */
-  async receives(roomName: string): Promise<boolean> {
-    const { broadcastToRoom } = await import('./server.js');
-    const probe = `probe-${Math.random()}`;
-    broadcastToRoom(roomName, probe, {});
-    // Frames arrive in order, so this answer comes after any probe.
-    const fence = `fence-${Math.random()}`;
-    await this.ask(fence);
-    return this.frames.some((f) => f.event === probe);
-  }
-}
-
-async function connect(token: string): Promise<LiveClient> {
-  const socket = new WebSocket(api.wsUrl(token));
-  open.push(socket);
-  const client = new LiveClient(socket);
-  await client.waitFor((f) => f.event === 'connected');
-  return client;
-}
 
 async function watch(user: TestUser, child: TestUser): Promise<LiveClient> {
   const client = await connect(tokenFor(user));
