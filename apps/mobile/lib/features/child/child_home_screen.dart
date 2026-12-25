@@ -43,7 +43,7 @@ class ChildHomeScreen extends ConsumerStatefulWidget {
 class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
     with WidgetsBindingObserver {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
-  final _ws = WsClient();
+  late final WsClient _ws;
   bool _tracking = false;
   bool _alwaysGranted = false;
   String? _sharedWithLabel;
@@ -89,13 +89,19 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
   @override
   void initState() {
     super.initState();
+    _ws = WsClient(
+      tokenProvider: ref.read(authControllerProvider.notifier).liveToken,
+    )..addHandler(_onReminderWs);
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(_startTracking);
     Future.microtask(_refreshAlwaysLocationStatus);
     Future.microtask(_loadWatchers);
     Future.microtask(_setupScreenTimeAndRewards);
     Future.microtask(_syncReminders);
-    Future.microtask(_connectReminderWs);
+    // The client reconnects by itself from here on.
+    _ws.connect();
+    final userId = ref.read(authControllerProvider).userId;
+    if (userId != null) _ws.subscribe('child:$userId');
     Future.microtask(_pollPanicStatus);
     Future.microtask(_pollHomeByStatus);
     Future.microtask(_pollTrip);
@@ -133,7 +139,8 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
       unawaited(_refreshAlwaysLocationStatus());
       unawaited(_syncZoneGeofences());
       unawaited(_syncReminders());
-      unawaited(_connectReminderWs(force: true));
+      // The socket may have died unnoticed while the app was suspended.
+      _ws.connect();
       unawaited(_pollPanicStatus());
       // Refresh status only — do not force-open the alert on every resume
       // (closing the native fullscreen also resumes the app).
@@ -189,20 +196,6 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
     } finally {
       if (mounted) setState(() => _usageLoading = false);
     }
-  }
-
-  Future<void> _connectReminderWs({bool force = false}) async {
-    final auth = ref.read(authControllerProvider);
-    final token = auth.token;
-    final userId = auth.userId;
-    if (token == null || userId == null) return;
-    try {
-      if (force || !_ws.isConnected) {
-        _ws.addHandler(_onReminderWs);
-        await _ws.connect(token);
-      }
-      _ws.subscribe('child:$userId');
-    } catch (_) {}
   }
 
   void _onReminderWs(String event, Map<String, dynamic> payload) {
@@ -1876,8 +1869,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
     _tripPoll?.cancel();
     _tripArrivedClear?.cancel();
     _empPoll?.cancel();
-    _ws.removeHandler(_onReminderWs);
-    unawaited(_ws.disconnect());
+    _ws.dispose();
     // Keep native FGS running after Flutter dispose so background tracking continues.
     super.dispose();
   }

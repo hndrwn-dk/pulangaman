@@ -33,7 +33,7 @@ class GuardianHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _GuardianHomeScreenState extends ConsumerState<GuardianHomeScreen> {
-  final _ws = WsClient();
+  late final WsClient _ws;
   final _kabarRead = KabarReadStore();
   final List<ChildKabarMessage> _messages = [];
   List<ChildSummary> _children = [];
@@ -65,6 +65,9 @@ class _GuardianHomeScreenState extends ConsumerState<GuardianHomeScreen> {
   @override
   void initState() {
     super.initState();
+    _ws = WsClient(
+      tokenProvider: ref.read(authControllerProvider.notifier).liveToken,
+    )..addHandler(_onWs);
     Future.microtask(_bootstrap);
     _locationPoll = Timer.periodic(const Duration(seconds: 20), (_) {
       unawaited(_loadLocations());
@@ -75,12 +78,10 @@ class _GuardianHomeScreenState extends ConsumerState<GuardianHomeScreen> {
   Future<void> _bootstrap() async {
     await _kabarRead.load();
     await _loadChildren();
-    final auth = ref.read(authControllerProvider);
-    final token = auth.token;
-    final userId = auth.userId;
-    if (token != null && userId != null) {
-      await _ws.connect(token);
-      _ws.addHandler(_onWs);
+    if (!mounted) return;
+    final userId = ref.read(authControllerProvider).userId;
+    if (userId != null) {
+      _ws.connect();
       _ws.subscribe('guardian:$userId');
       _syncChildSubscriptions();
     }
@@ -345,8 +346,7 @@ class _GuardianHomeScreenState extends ConsumerState<GuardianHomeScreen> {
   @override
   void dispose() {
     _locationPoll?.cancel();
-    _ws.removeHandler(_onWs);
-    unawaited(_ws.disconnect());
+    _ws.dispose();
     super.dispose();
   }
 

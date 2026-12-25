@@ -2846,26 +2846,30 @@ class _ScreenTimeRulesScreenState extends ConsumerState<ScreenTimeRulesScreen> {
         children: [
           _PremiumCard(
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-            child: SwitchListTile(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              title: Text(
-                _enabled ? l10n.limitScreenUsageLabel : l10n.noLimitLabel,
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15.5,
-                  color: refresh
-                      ? VisualRefreshColors.textPrimary
-                      : AppColors.ink,
-                  fontFamily: refresh
-                      ? GoogleFonts.plusJakartaSans().fontFamily
-                      : null,
+            // The tile needs a Material above the card fill to show its ink.
+            child: Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile(
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                title: Text(
+                  _enabled ? l10n.limitScreenUsageLabel : l10n.noLimitLabel,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
+                    color: refresh
+                        ? VisualRefreshColors.textPrimary
+                        : AppColors.ink,
+                    fontFamily: refresh
+                        ? GoogleFonts.plusJakartaSans().fontFamily
+                        : null,
+                  ),
                 ),
+                value: _enabled,
+                activeTrackColor: refresh ? null : AppColors.teal,
+                activeThumbColor: refresh ? null : Colors.white,
+                onChanged: (value) => setState(() => _enabled = value),
               ),
-              value: _enabled,
-              activeTrackColor: refresh ? null : AppColors.teal,
-              activeThumbColor: refresh ? null : Colors.white,
-              onChanged: (value) => setState(() => _enabled = value),
             ),
           ),
           const SizedBox(height: 22),

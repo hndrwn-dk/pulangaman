@@ -20,6 +20,11 @@ import {
   type ActivityZone,
 } from '../services/activityTimeline.js';
 import { endEnrollments } from '../services/schoolEnrollment.js';
+import {
+  announceCancelled,
+  cancelTripsOnUnlink,
+  type TripRow,
+} from '../services/tripService.js';
 import { refreshSubscriptions } from '../ws/server.js';
 import { mintChildFirebaseUid } from './childIdentity.js';
 
@@ -550,6 +555,7 @@ childrenRouter.delete('/:id', async (req: AuthedRequest, res, next) => {
       return;
     }
 
+    let cancelledTrips: TripRow[];
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -563,6 +569,7 @@ childrenRouter.delete('/:id', async (req: AuthedRequest, res, next) => {
         `DELETE FROM parent_children WHERE parent_id = $1 AND child_id = $2`,
         [parentId, childId],
       );
+      cancelledTrips = await cancelTripsOnUnlink(client, parentId, childId);
       await client.query(
         `UPDATE child_approved_guardians
          SET status = 'revoked', updated_at = now()
@@ -583,6 +590,9 @@ childrenRouter.delete('/:id', async (req: AuthedRequest, res, next) => {
       client.release();
     }
     await refreshSubscriptions(childId);
+    for (const trip of cancelledTrips) {
+      await announceCancelled(trip);
+    }
 
     res.json({ ok: true, childId });
   } catch (error) {

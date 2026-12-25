@@ -22,7 +22,7 @@ telemetryRouter.post('/batch', async (req: AuthedRequest, res, next) => {
               packageName: z.string().max(200).optional(),
               durationSeconds: z.number().int().min(0).max(86400).optional(),
               recordedAt: z.string().datetime(),
-              payload: z.record(z.unknown()).optional(),
+              payload: z.record(z.string(), z.unknown()).optional(),
             }),
           )
           .max(500),
