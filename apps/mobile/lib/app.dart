@@ -16,6 +16,7 @@ import 'features/guardian/guardian_home_screen.dart';
 import 'features/parent/child_detail_screen.dart';
 import 'features/parent/children_controller.dart';
 import 'features/parent/parent_home_screen.dart';
+import 'features/parent/school_enrollments_screen.dart';
 import 'features/parent/visual_refresh_flag.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -112,6 +113,13 @@ Future<void> _syncFirebaseTelemetry(AuthState auth) async {
 }
 
 Future<void> _handlePushTap(WidgetRef ref, Map<String, dynamic> data) async {
+  if (data['route'] == 'school_enrollments') {
+    if (ref.read(authControllerProvider).role != AppRole.parent) return;
+    navigatorKey.currentState?.push(
+      MaterialPageRoute(builder: (_) => const SchoolEnrollmentsScreen()),
+    );
+    return;
+  }
   if (data['route'] != 'child_detail') return;
   final childId = data['childId'] as String?;
   if (childId == null) return;

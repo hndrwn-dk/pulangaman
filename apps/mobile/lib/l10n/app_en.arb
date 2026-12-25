@@ -1411,5 +1411,81 @@
   "guardianLeaveNowSubtitle": "Access ends immediately. The parent will be notified.",
   "guardianRequestParentLabel": "Ask parent to remove my access",
   "guardianRequestParentSubtitle": "Access stays active until the parent approves.",
-  "leaveRequestSent": "Request sent. Access stays active until the parent removes it."
+  "leaveRequestSent": "Request sent. Access stays active until the parent removes it.",
+  "schoolEnrollmentsTitle": "School",
+  "schoolMenuSubtitle": "Approve which school can see your child",
+  "schoolPendingCount": "{count} waiting for approval",
+  "@schoolPendingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "schoolEmptyTitle": "No school yet",
+  "schoolEmptyBody": "Requests from a school appear here for you to approve.",
+  "schoolLoadFailed": "Could not load school requests.",
+  "schoolActionFailed": "That did not work. Try again.",
+  "schoolChildWithGrade": "{name}, grade {grade}",
+  "@schoolChildWithGrade": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "grade": {
+        "type": "int"
+      }
+    }
+  },
+  "schoolRequestFor": "Wants to add {name}",
+  "@schoolRequestFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "schoolApprovedFor": "Current school of {name}",
+  "@schoolApprovedFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "schoolApproveAction": "Approve",
+  "schoolDeclineAction": "Decline",
+  "schoolLeaveAction": "Leave school",
+  "schoolApproveTitle": "Approve {school}?",
+  "@schoolApproveTitle": {
+    "placeholders": {
+      "school": {
+        "type": "String"
+      }
+    }
+  },
+  "schoolApproveBody": "The school will see the name, phone number, when {name} was last active and whether {name} is at home, at school or on the way. Its contact also gets an SMS when the panic button is used. This replaces any earlier school.",
+  "@schoolApproveBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "schoolLeaveTitle": "Leave {school}?",
+  "@schoolLeaveTitle": {
+    "placeholders": {
+      "school": {
+        "type": "String"
+      }
+    }
+  },
+  "schoolLeaveBody": "The school no longer sees {name} and gets no panic SMS.",
+  "@schoolLeaveBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

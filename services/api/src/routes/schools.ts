@@ -4,6 +4,11 @@ import { pool } from '../db/pool.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { hasRole } from '../middleware/roles.js';
+import {
+  isEnrolled,
+  notifyEnrollmentRequest,
+  requestEnrollment,
+} from '../services/schoolEnrollment.js';
 import { sendSms } from '../services/sms.js';
 
 export const schoolsRouter = Router();
@@ -141,7 +146,7 @@ schoolsRouter.get('/:id/roster', async (req: AuthedRequest, res, next) => {
        JOIN users u ON u.id = sr.child_id
        JOIN schools s ON s.id = sr.school_id
        LEFT JOIN child_profiles cp ON cp.user_id = sr.child_id
-       WHERE sr.school_id = $1
+       WHERE sr.school_id = $1 AND sr.status = 'approved'
        ORDER BY u.name`,
       [schoolId],
     );
@@ -151,6 +156,10 @@ schoolsRouter.get('/:id/roster', async (req: AuthedRequest, res, next) => {
   }
 });
 
+/**
+ * Asks the child's parent to approve the school. The answer is the same for
+ * every id, so it does not tell the school whether a child exists.
+ */
 schoolsRouter.post('/:id/roster', async (req: AuthedRequest, res, next) => {
   try {
     const userId = req.auth?.userId;
@@ -167,18 +176,16 @@ schoolsRouter.post('/:id/roster', async (req: AuthedRequest, res, next) => {
       })
       .parse(req.body);
 
-    await pool.query(
-      `INSERT INTO school_roster (school_id, child_id, grade)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (school_id, child_id) DO UPDATE SET grade = EXCLUDED.grade`,
-      [schoolId, body.childId, body.grade ?? null],
-    );
-    await pool.query(
-      `UPDATE child_profiles SET school_id = $2 WHERE user_id = $1`,
-      [body.childId, schoolId],
-    );
+    const enrollmentId = await requestEnrollment({
+      schoolId,
+      childId: body.childId,
+      grade: body.grade ?? null,
+    });
 
-    res.status(201).json({ schoolId, childId: body.childId });
+    res.status(202).json({ schoolId, childId: body.childId, status: 'requested' });
+    if (enrollmentId) {
+      await notifyEnrollmentRequest(enrollmentId);
+    }
   } catch (error) {
     next(error);
   }
@@ -230,6 +237,11 @@ schoolsRouter.post('/:id/notify-panic', async (req: AuthedRequest, res, next) =>
         message: z.string().max(400).optional(),
       })
       .parse(req.body);
+
+    if (body.childId && !(await isEnrolled(schoolId, body.childId))) {
+      res.status(403).json({ error: 'child_not_on_roster' });
+      return;
+    }
 
     const school = await pool.query<{
       panic_contact_phone: string | null;

@@ -345,10 +345,10 @@ describe('manual attendance', () => {
     assert.equal(res.status, 403);
     assert.equal(res.body.error, 'school_not_linked');
 
-    await pool.query(`INSERT INTO school_roster (school_id, child_id) VALUES ($1, $2)`, [
-      schoolId,
-      child.id,
-    ]);
+    await pool.query(
+      `INSERT INTO school_roster (school_id, child_id, status) VALUES ($1, $2, 'approved')`,
+      [schoolId, child.id],
+    );
     const linked = await call('POST', '/api/v1/attendance/manual', parent.uid, body);
     assert.equal(linked.status, 201);
   });
