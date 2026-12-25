@@ -12,6 +12,7 @@ import {
 import { rateLimit } from '../middleware/rateLimit.js';
 import {
   hasActiveGuardianLinks,
+  isManagedChild,
   isParentOfChild,
   listPrimaryChildren,
   type GuardianAccessLevel,
@@ -321,6 +322,11 @@ guardianInvitesRouter.post(
         return;
       }
 
+      if (await isManagedChild(guardianId)) {
+        res.status(403).json({ error: 'role_not_allowed' });
+        return;
+      }
+
       const attemptKey = `redeem:${guardianId}`;
       if (isInviteLocked(attemptKey)) {
         res.status(429).json({ error: 'invite_attempts_locked' });
@@ -346,6 +352,15 @@ guardianInvitesRouter.post(
         res.status(403).json({ error: 'already_linked' });
         return;
       }
+
+      let targetChildIds: string[];
+      let allChildren: boolean;
+      const linked: Array<{
+        childId: string;
+        guardianId: string;
+        status: string;
+        accessLevel: GuardianAccessLevel;
+      }> = [];
 
       const client = await pool.connect();
       try {
@@ -379,6 +394,25 @@ guardianInvitesRouter.post(
         }
 
         const inviteRow = invite.rows[0];
+        allChildren = inviteRow.child_id == null;
+
+        // The inviter must still be the parent. Locking the links keeps an
+        // unlink from finishing between this check and the new guardian link.
+        const targets = await client.query<{ child_id: string }>(
+          `SELECT child_id FROM parent_children
+           WHERE parent_id = $1 AND ($2::uuid IS NULL OR child_id = $2::uuid)
+           ORDER BY child_id
+           FOR SHARE`,
+          [inviteRow.parent_id, inviteRow.child_id],
+        );
+        targetChildIds = targets.rows.map((row) => row.child_id);
+        if (targetChildIds.length === 0) {
+          await client.query('ROLLBACK');
+          res.status(404).json({
+            error: inviteRow.child_id ? 'invite_not_found_or_used' : 'invite_no_children',
+          });
+          return;
+        }
 
         if (body.name) {
           await client.query(
@@ -400,27 +434,6 @@ guardianInvitesRouter.post(
            ON CONFLICT (user_id) DO UPDATE SET status = 'active'`,
           [guardianId],
         );
-
-        let targetChildIds: string[];
-        if (inviteRow.child_id) {
-          targetChildIds = [inviteRow.child_id];
-        } else {
-          const primary = await listPrimaryChildren(inviteRow.parent_id);
-          targetChildIds = primary.map((c) => c.id);
-        }
-
-        if (targetChildIds.length === 0) {
-          await client.query('ROLLBACK');
-          res.status(404).json({ error: 'invite_no_children' });
-          return;
-        }
-
-        const linked: Array<{
-          childId: string;
-          guardianId: string;
-          status: string;
-          accessLevel: GuardianAccessLevel;
-        }> = [];
 
         for (const targetChildId of targetChildIds) {
           const link = await client.query<{
@@ -481,32 +494,32 @@ guardianInvitesRouter.post(
 
         await client.query('COMMIT');
         clearInviteAttempts(attemptKey);
-
-        const names = await pool.query<{ id: string; name: string }>(
-          `SELECT id, name FROM users WHERE id = ANY($1::uuid[])`,
-          [targetChildIds],
-        );
-        const nameById = new Map(names.rows.map((r) => [r.id, r.name]));
-        const childNames = targetChildIds.map(
-          (id) => nameById.get(id) ?? id,
-        );
-
-        res.status(201).json({
-          childId: linked[0]!.childId,
-          childIds: linked.map((l) => l.childId),
-          guardianId: linked[0]!.guardianId,
-          status: linked[0]!.status,
-          accessLevel: linked[0]!.accessLevel,
-          childName: childNames.join(', '),
-          childNames,
-          allChildren: inviteRow.child_id == null,
-        });
       } catch (error) {
         await client.query('ROLLBACK');
         throw error;
       } finally {
         client.release();
       }
+
+      const names = await pool.query<{ id: string; name: string }>(
+        `SELECT id, name FROM users WHERE id = ANY($1::uuid[])`,
+        [targetChildIds],
+      );
+      const nameById = new Map(names.rows.map((r) => [r.id, r.name]));
+      const childNames = targetChildIds.map(
+        (id) => nameById.get(id) ?? id,
+      );
+
+      res.status(201).json({
+        childId: linked[0]!.childId,
+        childIds: linked.map((l) => l.childId),
+        guardianId: linked[0]!.guardianId,
+        status: linked[0]!.status,
+        accessLevel: linked[0]!.accessLevel,
+        childName: childNames.join(', '),
+        childNames,
+        allChildren,
+      });
     } catch (error) {
       next(error);
     }

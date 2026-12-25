@@ -8,11 +8,15 @@ import { guardianPresenceKey, getRedis } from '../redis/client.js';
 import {
   canViewChild,
   getActiveGuardianAccess,
+  isManagedChild,
   isParentOfChild,
   listViewableChildren,
   type GuardianAccessLevel,
 } from '../middleware/roles.js';
+import { refreshSubscriptions } from '../ws/server.js';
+import { phoneDigits } from './authIdentity.js';
 import { guardianLeaveAuditAction } from './guardianLeaveLogic.js';
+import { callerPhoneDigits, claimPhoneInvites, lockPendingUsers } from './phoneInvites.js';
 
 export const guardiansRouter = Router();
 
@@ -58,18 +62,14 @@ guardiansRouter.post('/invite', async (req: AuthedRequest, res, next) => {
     try {
       await client.query('BEGIN');
 
-      let guardianId: string;
-      const existing = await client.query<{ id: string }>(
-        `SELECT id FROM users WHERE phone = $1 LIMIT 1`,
-        [body.guardianPhone],
-      );
-
-      if (existing.rowCount && existing.rows[0]) {
-        guardianId = existing.rows[0].id;
-      } else {
+      // The invite waits for whoever signs in with this number, even when an
+      // account already stores it: stored numbers may not be verified.
+      let [guardianId] = await lockPendingUsers(client, phoneDigits(body.guardianPhone));
+      if (!guardianId) {
         const created = await client.query<{ id: string }>(
           `INSERT INTO users (firebase_uid, phone, name)
            VALUES ($1, $2, $3)
+           ON CONFLICT (firebase_uid) DO UPDATE SET updated_at = now()
            RETURNING id`,
           [`pending:${body.guardianPhone}`, body.guardianPhone, body.guardianName],
         );
@@ -129,13 +129,21 @@ guardiansRouter.post('/invite', async (req: AuthedRequest, res, next) => {
 guardiansRouter.post('/accept', async (req: AuthedRequest, res, next) => {
   try {
     const firebaseUid = req.auth!.firebaseUid;
-    const phone = req.auth?.phone;
+    const digits = await callerPhoneDigits(req.auth);
     const body = z
       .object({
         childId: z.string().uuid(),
         name: z.string().min(1).max(120).optional(),
       })
       .parse(req.body);
+    if (!digits) {
+      res.status(403).json({ error: 'verified_phone_required' });
+      return;
+    }
+    if (req.auth?.userId && (await isManagedChild(req.auth.userId))) {
+      res.status(403).json({ error: 'role_not_allowed' });
+      return;
+    }
 
     const client = await pool.connect();
     try {
@@ -144,13 +152,9 @@ guardiansRouter.post('/accept', async (req: AuthedRequest, res, next) => {
       let guardianId = req.auth?.userId;
 
       // Bind pending invite user (pending:{phone}) to the real Firebase identity.
-      if (!guardianId && phone) {
-        const pending = await client.query<{ id: string }>(
-          `SELECT id FROM users WHERE phone = $1 AND firebase_uid = $2 LIMIT 1`,
-          [phone, `pending:${phone}`],
-        );
-        if (pending.rowCount && pending.rows[0]) {
-          guardianId = pending.rows[0].id;
+      if (!guardianId) {
+        [guardianId] = await lockPendingUsers(client, digits);
+        if (guardianId) {
           await client.query(
             `UPDATE users
              SET firebase_uid = $2,
@@ -167,6 +171,11 @@ guardiansRouter.post('/accept', async (req: AuthedRequest, res, next) => {
         res.status(403).json({ error: 'user_profile_required' });
         return;
       }
+      // Hold the parent link so an unlink cannot finish while this is open.
+      await client.query(`SELECT 1 FROM parent_children WHERE child_id = $1 FOR SHARE`, [
+        body.childId,
+      ]);
+      await claimPhoneInvites(client, guardianId, digits);
 
       await client.query(
         `INSERT INTO user_roles (user_id, role)
@@ -187,9 +196,13 @@ guardiansRouter.post('/accept', async (req: AuthedRequest, res, next) => {
         status: string;
         access_level: GuardianAccessLevel;
       }>(
-        `UPDATE child_approved_guardians
+        `UPDATE child_approved_guardians cag
          SET status = 'active', updated_at = now()
-         WHERE child_id = $1 AND guardian_id = $2 AND status = 'invited'
+         WHERE cag.child_id = $1 AND cag.guardian_id = $2 AND cag.status = 'invited'
+           AND EXISTS (
+             SELECT 1 FROM parent_children pc
+             WHERE pc.child_id = cag.child_id AND pc.parent_id = cag.approved_by_parent_id
+           )
          RETURNING child_id, guardian_id, status, access_level`,
         [body.childId, guardianId],
       );
@@ -265,6 +278,7 @@ guardiansRouter.post('/revoke', async (req: AuthedRequest, res, next) => {
       res.status(404).json({ error: 'guardian_not_found' });
       return;
     }
+    await refreshSubscriptions(body.childId);
 
     await pool.query(
       `INSERT INTO audit_events (actor_id, subject_child_id, action, payload)
@@ -430,15 +444,41 @@ guardiansRouter.get('/invites', async (req: AuthedRequest, res, next) => {
       return;
     }
 
+    const digits = await callerPhoneDigits(req.auth);
+    if (!digits) {
+      res.json({ invites: [] });
+      return;
+    }
+
+    // Invites on the account plus those still waiting on the caller's number.
     const result = await pool.query(
-      `SELECT cag.child_id, cag.status, cag.access_level, u.name AS child_name,
-              p.name AS parent_name
-       FROM child_approved_guardians cag
-       JOIN users u ON u.id = cag.child_id
-       JOIN users p ON p.id = cag.approved_by_parent_id
-       WHERE cag.guardian_id = $1 AND cag.status = 'invited'
-       ORDER BY cag.created_at DESC`,
-      [guardianId],
+      `SELECT child_id, status, access_level, child_name, parent_name FROM (
+         SELECT DISTINCT ON (cag.child_id)
+                cag.child_id, cag.status, cag.access_level, u.name AS child_name,
+                p.name AS parent_name, cag.created_at
+         FROM child_approved_guardians cag
+         JOIN users g ON g.id = cag.guardian_id
+         JOIN users u ON u.id = cag.child_id
+         JOIN users p ON p.id = cag.approved_by_parent_id
+         JOIN parent_children pc
+           ON pc.child_id = cag.child_id AND pc.parent_id = cag.approved_by_parent_id
+         WHERE cag.status = 'invited'
+           AND (
+             g.id = $1
+             OR (
+               g.firebase_uid LIKE 'pending:%'
+               AND regexp_replace(g.phone, '\\D', '', 'g') = $2
+             )
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM child_approved_guardians own
+             WHERE own.guardian_id = $1 AND own.child_id = cag.child_id
+               AND own.status = 'active'
+           )
+         ORDER BY cag.child_id, cag.updated_at DESC
+       ) open_invites
+       ORDER BY created_at DESC`,
+      [guardianId, digits],
     );
     res.json({
       invites: result.rows.map((row) => ({
@@ -512,6 +552,7 @@ guardiansRouter.post('/leave', async (req: AuthedRequest, res, next) => {
       res.status(404).json({ error: 'guardian_link_not_found' });
       return;
     }
+    await refreshSubscriptions(body.childId);
     await pool.query(
       `INSERT INTO audit_events (actor_id, subject_child_id, action, payload)
        VALUES ($1, $2, $3, '{}'::jsonb)`,
