@@ -12,7 +12,9 @@ schoolsRouter.use(requireAuth, rateLimit);
 
 async function assertSchoolAdmin(userId: string, schoolId: string): Promise<boolean> {
   const result = await pool.query(
-    `SELECT 1 FROM school_admins WHERE user_id = $1 AND school_id = $2`,
+    `SELECT 1 FROM school_admins sa
+     JOIN user_roles r ON r.user_id = sa.user_id AND r.role = 'school_admin'
+     WHERE sa.user_id = $1 AND sa.school_id = $2`,
     [userId, schoolId],
   );
   return (result.rowCount ?? 0) > 0;
@@ -103,6 +105,7 @@ schoolsRouter.get('/', async (req: AuthedRequest, res, next) => {
               ST_X(s.center::geometry) AS lng
        FROM schools s
        JOIN school_admins sa ON sa.school_id = s.id
+       JOIN user_roles r ON r.user_id = sa.user_id AND r.role = 'school_admin'
        WHERE sa.user_id = $1
        ORDER BY s.name`,
       [userId],

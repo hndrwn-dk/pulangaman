@@ -7,6 +7,8 @@ const { Pool } = pg;
 export const pool = new Pool({
   connectionString: config.DATABASE_URL,
   ssl: databaseSslOptions(config.DATABASE_URL, config.NODE_ENV),
+  // Fail a request instead of queueing it without limit when the pool is busy.
+  connectionTimeoutMillis: 10_000,
 });
 
 export async function checkDatabase(): Promise<boolean> {

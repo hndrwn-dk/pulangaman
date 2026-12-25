@@ -8,20 +8,33 @@ describe('resolveSessionPhone', () => {
     const phone = resolveSessionPhone({
       tokenPhone: '+6281110001111',
       bodyPhone: '+6289990009999',
+      firebaseConfigured: true,
     });
     assert.equal(phone, '+6281110001111');
   });
 
-  it('falls back to body phone only when the token has no phone (dev-auth)', () => {
+  it('uses the body phone without Firebase when the token has none (dev-auth)', () => {
+    for (const tokenPhone of [undefined, '  ']) {
+      assert.equal(
+        resolveSessionPhone({
+          tokenPhone,
+          bodyPhone: '+6281110001111',
+          firebaseConfigured: false,
+        }),
+        '+6281110001111',
+      );
+    }
+  });
+
+  it('never uses the body phone when Firebase is configured', () => {
     assert.equal(
-      resolveSessionPhone({ bodyPhone: '+6281110001111' }),
-      '+6281110001111',
+      resolveSessionPhone({ bodyPhone: '+6281110001111', firebaseConfigured: true }),
+      undefined,
     );
-    assert.equal(resolveSessionPhone({ tokenPhone: '  ', bodyPhone: '+6281110001111' }), '+6281110001111');
   });
 
   it('returns undefined when neither token nor body provides a phone', () => {
-    assert.equal(resolveSessionPhone({}), undefined);
+    assert.equal(resolveSessionPhone({ firebaseConfigured: false }), undefined);
   });
 });
 
@@ -48,6 +61,7 @@ describe('session phone takeover policy', () => {
     const boundPhone = resolveSessionPhone({
       tokenPhone: attackerTokenPhone,
       bodyPhone: victimPhone,
+      firebaseConfigured: true,
     });
     assert.notEqual(boundPhone, victimPhone);
     assert.equal(boundPhone, attackerTokenPhone);

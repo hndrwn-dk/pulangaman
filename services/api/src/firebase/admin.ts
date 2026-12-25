@@ -51,7 +51,12 @@ export function isMessagingAvailable(): boolean {
   return isFirebaseConfigured;
 }
 
-export async function verifyIdToken(idToken: string): Promise<{ uid: string; phone?: string }> {
+export async function verifyIdToken(idToken: string): Promise<{
+  uid: string;
+  phone?: string;
+  /** Milliseconds since the epoch; dev tokens never expire. */
+  expiresAt?: number;
+}> {
   const auth = getFirebaseAuth();
   if (!auth) {
     // Dev stub: accept tokens shaped like "dev:<firebaseUid>"
@@ -63,9 +68,13 @@ export async function verifyIdToken(idToken: string): Promise<{ uid: string; pho
 
   try {
     const decoded = await auth.verifyIdToken(idToken);
+    // Only a phone sign-in proves the caller controls the number. Other
+    // providers can carry a number that was set without an OTP.
+    const phoneSignIn = decoded.firebase?.sign_in_provider === 'phone';
     return {
       uid: decoded.uid,
-      phone: typeof decoded.phone_number === 'string' ? decoded.phone_number : undefined,
+      phone: phoneSignIn ? decoded.phone_number : undefined,
+      expiresAt: decoded.exp * 1000,
     };
   } catch (error) {
     const code =
@@ -102,9 +111,9 @@ export async function createChildCustomToken(
   }
 }
 
+/** Never set a phone number here: it would reserve a number nobody verified. */
 export async function ensureFirebaseUser(params: {
   uid: string;
-  phone?: string;
   displayName: string;
 }): Promise<string> {
   const auth = getFirebaseAuth();
@@ -116,15 +125,10 @@ export async function ensureFirebaseUser(params: {
     await auth.getUser(params.uid);
     return params.uid;
   } catch {
-    const createRequest: admin.auth.CreateRequest = {
+    const created = await auth.createUser({
       uid: params.uid,
       displayName: params.displayName,
-    };
-    // Only set phone when valid E.164 — undefined can make Admin SDK throw.
-    if (params.phone && params.phone.startsWith('+')) {
-      createRequest.phoneNumber = params.phone;
-    }
-    const created = await auth.createUser(createRequest);
+    });
     return created.uid;
   }
 }

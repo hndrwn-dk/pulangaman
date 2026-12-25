@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { isFirebaseConfigured } from '../config.js';
 import { pool } from '../db/pool.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
-import { mayClaimFirebaseUid, resolveSessionPhone } from './authIdentity.js';
+import { phoneDigits, resolveSessionPhone } from './authIdentity.js';
 import {
   allowLegacyChildRecovery,
   isLegacyFirebaseUid,
 } from './authRecovery.js';
+import { claimPhoneInvites, lockPendingUsers } from './phoneInvites.js';
 
 export const authRouter = Router();
 
@@ -23,83 +25,61 @@ const sessionBodySchema = z.object({
   recoverFromPhone: z.string().min(8).max(20).optional(),
 });
 
-/** Digits only, strip leading 0 after country assumption handled by caller. */
-export function phoneDigits(raw: string): string {
-  return raw.replace(/\D/g, '');
-}
-
 authRouter.post('/session', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
     const body = sessionBodySchema.parse(req.body);
     const firebaseUid = req.auth!.firebaseUid;
-    // Identity phone comes from the verified token. Body phone is only a
-    // fallback for dev-auth tokens that carry no phone_number claim.
+    // Identity phone comes from the verified token. Body phone is only used
+    // for dev-auth tokens. Children signing in with a custom token have none.
     const phone = resolveSessionPhone({
       tokenPhone: req.auth?.phone,
       bodyPhone: body.phone,
+      firebaseConfigured: isFirebaseConfigured,
     });
-    if (!phone) {
-      res.status(400).json({ error: 'phone_required' });
-      return;
-    }
-    const digits = phoneDigits(phone);
+    const digits = phoneDigits(phone ?? '');
 
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
 
-      // Claim pending invite placeholder (pending:{…}) onto this Firebase identity.
-      // Match by digit-normalized phone; never claim rows with a real Firebase UID.
-      const pending = await client.query<{ id: string; firebase_uid: string }>(
-        `SELECT id, firebase_uid FROM users
-         WHERE regexp_replace(phone, '\\D', '', 'g') = $1
-           AND firebase_uid LIKE 'pending:%'
-         LIMIT 1
-         FOR UPDATE`,
-        [digits],
-      );
-
       let userId: string;
       let claimedExisting = false;
 
-      if (
-        pending.rowCount &&
-        pending.rows[0] &&
-        mayClaimFirebaseUid(pending.rows[0].firebase_uid)
-      ) {
-        userId = pending.rows[0].id;
-        await client.query(
-          `UPDATE users
-           SET firebase_uid = $2,
-               phone = $3,
-               email = COALESCE($4, email),
-               name = $5,
-               updated_at = now()
-           WHERE id = $1`,
-          [userId, firebaseUid, phone, body.email ?? null, body.name],
-        );
-        claimedExisting = true;
-      } else {
-        // Already bound to this Firebase UID?
-        const byUid = await client.query<{ id: string }>(
-          `SELECT id FROM users WHERE firebase_uid = $1 LIMIT 1`,
-          [firebaseUid],
-        );
+      const byUid = await client.query<{ id: string }>(
+        `UPDATE users
+         SET phone = COALESCE($2, phone),
+             email = COALESCE($3, email),
+             name = $4,
+             updated_at = now()
+         WHERE firebase_uid = $1
+         RETURNING id`,
+        [firebaseUid, phone ?? null, body.email ?? null, body.name],
+      );
 
-        if (byUid.rowCount && byUid.rows[0]) {
-          userId = byUid.rows[0].id;
+      if (byUid.rows[0]) {
+        userId = byUid.rows[0].id;
+      } else if (!phone) {
+        await client.query('ROLLBACK');
+        res.status(400).json({ error: 'phone_required' });
+        return;
+      } else {
+        // Claim a pending invite placeholder (pending:{…}) onto this Firebase
+        // identity. Never rebind a real account by phone digits.
+        const [pendingId] = await lockPendingUsers(client, digits);
+        if (pendingId) {
+          userId = pendingId;
           await client.query(
             `UPDATE users
-             SET phone = $2,
-                 email = COALESCE($3, email),
-                 name = $4,
+             SET firebase_uid = $2,
+                 phone = $3,
+                 email = COALESCE($4, email),
+                 name = $5,
                  updated_at = now()
              WHERE id = $1`,
-            [userId, phone, body.email ?? null, body.name],
+            [userId, firebaseUid, phone, body.email ?? null, body.name],
           );
+          claimedExisting = true;
         } else {
-          // Do NOT rebind another account by phone digits — that enables
-          // takeover when a client posts a victim phone with their own token.
           const upsert = await client.query<{ id: string }>(
             `INSERT INTO users (firebase_uid, phone, email, name)
              VALUES ($1, $2, $3, $4)
@@ -113,6 +93,9 @@ authRouter.post('/session', requireAuth, async (req: AuthedRequest, res, next) =
           );
           userId = upsert.rows[0].id;
         }
+      }
+      if (digits) {
+        await claimPhoneInvites(client, userId, digits);
       }
 
       // A child account managed by a parent stays a child account. Roles the

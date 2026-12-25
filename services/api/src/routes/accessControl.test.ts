@@ -67,12 +67,12 @@ async function rolesOf(userId: string): Promise<string[]> {
   return rows.rows.map((r) => r.role).sort();
 }
 
-async function deviceOwner(installationId: string): Promise<string | undefined> {
+async function deviceOwners(installationId: string): Promise<string[]> {
   const rows = await pool.query<{ child_id: string }>(
     `SELECT child_id FROM child_devices WHERE installation_id = $1`,
     [installationId],
   );
-  return rows.rows[0]?.child_id;
+  return rows.rows.map((r) => r.child_id).sort();
 }
 
 const session = (role: string) => ({ name: 'Access Test', phone: '+999000000000', role });
@@ -147,6 +147,37 @@ describe('session roles', () => {
   });
 });
 
+describe('guardian role', () => {
+  dbTest('is not added to a parent-managed child that accepts an invite', async () => {
+    const { child } = await makeFamily();
+    const { parent, child: other } = await makeFamily();
+    await pool.query(
+      `INSERT INTO child_approved_guardians (child_id, guardian_id, approved_by_parent_id)
+       VALUES ($1, $2, $3)`,
+      [other.id, child.id, parent.id],
+    );
+    const res = await call('POST', '/api/v1/guardians/accept', child.uid, { childId: other.id });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error, 'role_not_allowed');
+    assert.deepEqual(await rolesOf(child.id), ['child']);
+  });
+
+  dbTest('is not added to a parent-managed child that redeems a code', async () => {
+    const { child } = await makeFamily();
+    const { parent, child: other } = await makeFamily();
+    const invite = await call('POST', '/api/v1/guardian-invites', parent.uid, {
+      childId: other.id,
+    });
+    assert.equal(invite.status, 201);
+    const res = await call('POST', '/api/v1/guardian-invites/redeem', child.uid, {
+      code: invite.body.code,
+    });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error, 'role_not_allowed');
+    assert.deepEqual(await rolesOf(child.id), ['child']);
+  });
+});
+
 describe('child creation', () => {
   const newChild = { name: 'New Child', phone: '+999111111111' };
 
@@ -184,19 +215,33 @@ describe('school creation', () => {
     const roster = await call('GET', `/api/v1/schools/${String(res.body.id)}/roster`, user.uid);
     assert.equal(roster.status, 200);
   });
+
+  dbTest('administering a school needs the role as well as the assignment', async () => {
+    const user = await makeUser('school_admin');
+    const created = await call('POST', '/api/v1/schools', user.uid, { name: 'School' });
+    const schoolId = String(created.body.id);
+    schoolIds.push(schoolId);
+    await pool.query(`DELETE FROM user_roles WHERE user_id = $1`, [user.id]);
+
+    const roster = await call('GET', `/api/v1/schools/${schoolId}/roster`, user.uid);
+    assert.equal(roster.status, 403);
+    assert.equal(roster.body.error, 'school_admin_required');
+    const list = await call('GET', '/api/v1/schools', user.uid);
+    assert.deepEqual(list.body.schools, []);
+  });
 });
 
 describe('device ownership', () => {
-  dbTest('device registration keeps the existing owner', async () => {
+  dbTest('each child registers the same installation separately', async () => {
     const { child } = await makeFamily();
     const { child: other } = await makeFamily();
     const body = { installationId: `android-${child.id}` };
     const first = await call('POST', '/api/v1/policies/device', child.uid, body);
     assert.equal(first.status, 201);
     const res = await call('POST', '/api/v1/policies/device', other.uid, body);
-    assert.equal(res.status, 409);
-    assert.equal(res.body.error, 'device_already_registered');
-    assert.equal(await deviceOwner(body.installationId), child.id);
+    assert.equal(res.status, 201);
+    assert.notEqual(res.body.id, first.body.id);
+    assert.deepEqual(await deviceOwners(body.installationId), [child.id, other.id].sort());
   });
 
   dbTest('device registration can be repeated by its owner', async () => {
@@ -208,7 +253,7 @@ describe('device ownership', () => {
     assert.equal(second.body.id, first.body.id);
   });
 
-  dbTest('telemetry upload keeps the existing owner', async () => {
+  dbTest('telemetry from the same installation stays with each child', async () => {
     const { child } = await makeFamily();
     const { child: other } = await makeFamily();
     const body = {
@@ -226,9 +271,8 @@ describe('device ownership', () => {
     const first = await call('POST', '/api/v1/telemetry/batch', child.uid, body);
     assert.equal(first.status, 202);
     const res = await call('POST', '/api/v1/telemetry/batch', other.uid, body);
-    assert.equal(res.status, 409);
-    assert.equal(res.body.error, 'device_already_registered');
-    assert.equal(await deviceOwner(body.installationId), child.id);
+    assert.equal(res.status, 202);
+    assert.deepEqual(await deviceOwners(body.installationId), [child.id, other.id].sort());
   });
 });
 

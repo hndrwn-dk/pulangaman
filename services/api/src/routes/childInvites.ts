@@ -12,6 +12,7 @@ import {
   recordInviteFailure,
 } from '../middleware/inviteAttemptLimit.js';
 import { rateLimit } from '../middleware/rateLimit.js';
+import { refreshSubscriptions } from '../ws/server.js';
 import { notifyParentChildJoined } from './childJoinNotify.js';
 
 export const childInvitesRouter = Router();
@@ -268,6 +269,13 @@ childInvitesRouter.post('/join', requireAppCheck, rateLimit, async (req, res, ne
       return;
     }
 
+    let childId: string;
+    let firebaseUid: string;
+    let displayName: string;
+    let parentId: string;
+    let relinked: boolean;
+    let customToken: string | null = null;
+
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -299,10 +307,9 @@ childInvitesRouter.post('/join', requireAppCheck, rateLimit, async (req, res, ne
       }
 
       const inviteRow = invite.rows[0];
-      const displayName = body.name.trim() || inviteRow.child_display_name || 'Anak';
-
-      let childId: string;
-      let firebaseUid: string;
+      parentId = inviteRow.parent_id;
+      relinked = Boolean(inviteRow.relink_child_id);
+      displayName = body.name.trim() || inviteRow.child_display_name || 'Anak';
 
       if (inviteRow.relink_child_id) {
         const existing = await client.query<{ id: string; name: string }>(
@@ -379,7 +386,6 @@ childInvitesRouter.post('/join', requireAppCheck, rateLimit, async (req, res, ne
 
       // Custom tokens do not require the Auth user to exist beforehand.
       // Creating the user explicitly was failing (and rolling back the invite).
-      let customToken: string | null = null;
       try {
         const tokenResult = await createChildCustomToken(firebaseUid);
         customToken = tokenResult.customToken;
@@ -397,26 +403,30 @@ childInvitesRouter.post('/join', requireAppCheck, rateLimit, async (req, res, ne
 
       await client.query('COMMIT');
       clearInviteAttempts(attemptKey);
-
-      await notifyParentChildJoined(inviteRow.parent_id, childId, displayName);
-
-      res.status(201).json({
-        userId: childId,
-        firebaseUid,
-        role: 'child',
-        name: displayName,
-        parentId: inviteRow.parent_id,
-        relinked: Boolean(inviteRow.relink_child_id),
-        customToken,
-        /** Dev-auth token: Bearer dev:<firebaseUid> */
-        tokenHint: `dev:${firebaseUid}`,
-      });
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
     } finally {
       client.release();
     }
+
+    if (relinked) {
+      await refreshSubscriptions(childId);
+    }
+
+    await notifyParentChildJoined(parentId, childId, displayName);
+
+    res.status(201).json({
+      userId: childId,
+      firebaseUid,
+      role: 'child',
+      name: displayName,
+      parentId,
+      relinked,
+      customToken,
+      /** Dev-auth token: Bearer dev:<firebaseUid> */
+      tokenHint: `dev:${firebaseUid}`,
+    });
   } catch (error) {
     next(error);
   }
