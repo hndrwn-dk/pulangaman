@@ -88,8 +88,20 @@ class AuthController extends StateNotifier<AuthState> {
   String? _pendingPhone;
   AppRole? _pendingRole;
 
-  /// Force-refresh Firebase ID token (or return current dev token).
-  Future<String?> ensureFreshToken() async {
+  /// Token for the live socket, or null when signed out. Throws when a token
+  /// cannot be fetched right now, e.g. while offline.
+  Future<String?> liveToken({required bool forceRefresh}) async {
+    if (!state.isAuthenticated) return null;
+    final userId = state.userId;
+    final token = await ensureFreshToken(forceRefresh: forceRefresh);
+    if (!state.isAuthenticated || state.userId != userId) return null;
+    if (token == null) throw StateError('token_unavailable');
+    return token;
+  }
+
+  /// Refresh the Firebase ID token (or return current dev token). Without
+  /// [forceRefresh], Firebase returns its cached token while it is valid.
+  Future<String?> ensureFreshToken({bool forceRefresh = true}) async {
     if (AppConfig.useDevAuth) {
       final token = state.token ?? await store.token();
       if (token != null) api.setToken(token);
@@ -98,9 +110,12 @@ class AuthController extends StateNotifier<AuthState> {
     if (Firebase.apps.isEmpty) return state.token;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return null;
+    final before = state;
     try {
-      final token = await user.getIdToken(true);
+      final token = await user.getIdToken(forceRefresh);
       if (token == null || token.isEmpty) return null;
+      // Signed out meanwhile: do not bring the old session back.
+      if (before.isAuthenticated && state.userId != before.userId) return null;
       api.setToken(token);
       final userId = state.userId ?? await store.userId();
       final role = state.role?.name ?? await store.role();
@@ -113,7 +128,7 @@ class AuthController extends StateNotifier<AuthState> {
           name: name,
         );
       }
-      if (state.isAuthenticated) {
+      if (state.isAuthenticated && state.token != token) {
         state = state.copyWith(token: token);
       }
       return token;
