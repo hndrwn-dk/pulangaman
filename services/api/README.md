@@ -29,5 +29,7 @@ SELECT id, 'school_admin' FROM users WHERE firebase_uid = '<firebase-uid>'
 ON CONFLICT DO NOTHING;
 ```
 
-They can then create schools and manage their rosters. `scripts/regression.sh`
-does this for its test admin when `DATABASE_URL` is set and `psql` is installed.
+They can then create schools and ask to add children to the roster. A child's
+primary parent approves each request in the app (More > School); until then the
+school sees nothing. Requests lapse after 14 days. `scripts/regression.sh`
+grants the role to its test admin when `DATABASE_URL` is set and `psql` is installed.

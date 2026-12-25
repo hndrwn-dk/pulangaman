@@ -19,6 +19,7 @@ export function apiHarness() {
   let base = '';
   let unavailable: string | false = false;
   const userIds: string[] = [];
+  const schoolIds: string[] = [];
   const run = randomUUID().slice(0, 8);
 
   before(async () => {
@@ -44,6 +45,7 @@ export function apiHarness() {
          WHERE actor_id = ANY($1::uuid[]) OR subject_child_id = ANY($1::uuid[])`,
         [userIds],
       );
+      await pool.query(`DELETE FROM schools WHERE id = ANY($1::uuid[])`, [schoolIds]);
       await pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [userIds]);
     }
     // Without Redis the client retries forever and keeps the process alive.
@@ -108,6 +110,23 @@ export function apiHarness() {
         child.id,
       ]);
       return { parent, child };
+    },
+
+    /** A school with a panic contact and the admin who runs it. */
+    async makeSchool(name = 'Harness School'): Promise<{ id: string; admin: TestUser }> {
+      const admin = await makeUser(['parent', 'school_admin']);
+      const school = await pool.query<{ id: string }>(
+        `INSERT INTO schools (name, panic_contact_phone) VALUES ($1, '+99900000000')
+         RETURNING id`,
+        [name],
+      );
+      const id = school.rows[0].id;
+      schoolIds.push(id);
+      await pool.query(`INSERT INTO school_admins (school_id, user_id) VALUES ($1, $2)`, [
+        id,
+        admin.id,
+      ]);
+      return { id, admin };
     },
 
     async linkGuardian(guardian: TestUser, family: TestFamily, status = 'active'): Promise<void> {

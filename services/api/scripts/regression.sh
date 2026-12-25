@@ -130,7 +130,9 @@ SC=$(curl -sS -X POST "$BASE/api/v1/schools" -H "Authorization: Bearer $S_TOK" -
 SCHOOL_ID=$(echo "$SC" | jq "['id']"); echo "school=$SCHOOL_ID"
 [ -n "$SCHOOL_ID" ] && PASS=$((PASS+1)) && echo "PASS | create school" || { FAIL=$((FAIL+1)); echo "FAIL | create school | $SC"; }
 run "list schools"       200 GET  /api/v1/schools "$S_TOK"
-run "add roster"         201 POST /api/v1/schools/$SCHOOL_ID/roster "$S_TOK" "{\"childId\":\"$CHILD_ID\",\"grade\":5}"
+run "request roster"     202 POST /api/v1/schools/$SCHOOL_ID/roster "$S_TOK" "{\"childId\":\"$CHILD_ID\",\"grade\":5}"
+ENROLL_ID=$(curl -sS "$BASE/api/v1/school-enrollments" -H "Authorization: Bearer $P_TOK" | jq "['enrollments'][0]['id']")
+run "approve enrolment"  200 POST /api/v1/school-enrollments/$ENROLL_ID/approve "$P_TOK" "{}"
 run "get roster"         200 GET  /api/v1/schools/$SCHOOL_ID/roster "$S_TOK"
 run "patch panic contact" 200 PATCH /api/v1/schools/$SCHOOL_ID/panic-contact "$S_TOK" "{\"panicContactPhone\":\"$P_PHONE\",\"panicContactName\":\"TU Sekolah\"}"
 run "notify school panic" 200 POST /api/v1/schools/$SCHOOL_ID/notify-panic "$S_TOK" "{\"childId\":\"$CHILD_ID\",\"message\":\"tes\"}"

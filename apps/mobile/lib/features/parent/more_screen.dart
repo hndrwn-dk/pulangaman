@@ -13,6 +13,7 @@ import 'emergency_meeting_screen.dart';
 import 'guardians_screen.dart';
 import 'home_by_screen.dart';
 import 'reminders_screen.dart';
+import 'school_enrollments_screen.dart';
 
 class MoreScreen extends ConsumerStatefulWidget {
   const MoreScreen({super.key});
@@ -28,6 +29,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
   int _points = 0;
   int _streak = 0;
   String? _guardianHint;
+  int _schoolRequests = 0;
   String? _reportHint;
   bool _loadingStats = true;
 
@@ -50,6 +52,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     var streak = 0;
     var guardians = 0;
     String? guardianChild;
+    var schoolRequests = 0;
     var reports = 0;
     String? reportNote;
 
@@ -106,6 +109,14 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
       }
 
       try {
+        final data = await api.get('/api/v1/school-enrollments');
+        schoolRequests = (data['enrollments'] as List<dynamic>? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .where((e) => e['status'] == 'pending')
+            .length;
+      } catch (_) {}
+
+      try {
         final rep = await api.get('/api/v1/reports');
         final list = (rep['reports'] as List<dynamic>? ?? [])
             .whereType<Map<String, dynamic>>()
@@ -135,6 +146,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
           ? null
           : '${l10n.guardiansCountLabel(guardians)}'
               '${guardianChild == null ? '' : ' · $guardianChild'}';
+      _schoolRequests = schoolRequests;
       _reportHint = reports == 0
           ? null
           : '${l10n.reportsCountLabel(reports)}'
@@ -276,6 +288,19 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                     title: l10n.guardiansTitle,
                     subtitle: _guardianHint ?? l10n.noGuardiansYet,
                     onTap: () => _open(const GuardiansEntryScreen()),
+                  ),
+                  _MenuRow(
+                    refresh: refresh,
+                    icon: Icons.school_rounded,
+                    iconBg: const Color(0xFFE8F6F1),
+                    iconColor: AppColors.teal,
+                    vrIconBg: VisualRefreshColors.accentTint,
+                    vrIconColor: VisualRefreshColors.accent,
+                    title: l10n.schoolEnrollmentsTitle,
+                    subtitle: _schoolRequests == 0
+                        ? l10n.schoolMenuSubtitle
+                        : l10n.schoolPendingCount(_schoolRequests),
+                    onTap: () => _open(const SchoolEnrollmentsScreen()),
                   ),
                   _MenuRow(
                     refresh: refresh,

@@ -19,6 +19,7 @@ import {
   type ActivityPoint,
   type ActivityZone,
 } from '../services/activityTimeline.js';
+import { endEnrollments } from '../services/schoolEnrollment.js';
 import {
   announceCancelled,
   cancelTripsOnUnlink,
@@ -575,6 +576,7 @@ childrenRouter.delete('/:id', async (req: AuthedRequest, res, next) => {
          WHERE child_id = $1 AND status IN ('invited', 'active')`,
         [childId],
       );
+      await endEnrollments(client, childId);
       await client.query(
         `INSERT INTO audit_events (actor_id, subject_child_id, action, payload)
          VALUES ($1, $2, 'child.unlinked', '{}'::jsonb)`,
