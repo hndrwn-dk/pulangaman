@@ -161,7 +161,10 @@ void main() {
       );
       expect(find.text('Aku otw pulang'), findsOneWidget);
 
-      await tester.tap(find.text('Beri kabar ke orang tua'));
+      final send = find.text('Beri kabar ke orang tua');
+      await tester.ensureVisible(send);
+      await tester.pump();
+      await tester.tap(send);
       expect(tapped, isTrue);
     });
 
