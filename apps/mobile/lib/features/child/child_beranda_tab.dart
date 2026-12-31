@@ -146,6 +146,52 @@ class ChildBerandaTab extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
+        // Stays above every card that can come and go, so it needs no scrolling.
+        const SizedBox(height: AppSpacing.lg),
+        PaSectionCard(
+          color: AppColors.coral.withValues(alpha: 0.12),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 180,
+                child: FilledButton(
+                  onPressed:
+                      (panicInFlight || panicOnCooldown) ? null : onPanicTap,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.danger,
+                    shape: const CircleBorder(),
+                  ),
+                  child: Text(
+                    l10n.panicButton,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                        ),
+                  ),
+                ),
+              ),
+              Text(l10n.panicConfirm, textAlign: TextAlign.center),
+              const SizedBox(height: 4),
+              Text(
+                panicInFlight
+                    ? l10n.sendingAlert
+                    : panicOnCooldown
+                        ? l10n.panicCooldownMessage
+                        : panicActive
+                            ? l10n.panicModeActiveWaiting
+                            : (status ?? ''),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: panicActive || panicOnCooldown
+                      ? AppColors.danger
+                      : AppColors.inkSoft,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: AppSpacing.md),
         Wrap(
           spacing: 8,
@@ -268,51 +314,6 @@ class ChildBerandaTab extends StatelessWidget {
             refresh: false,
           ),
         ],
-        const SizedBox(height: AppSpacing.lg),
-        PaSectionCard(
-          color: AppColors.coral.withValues(alpha: 0.12),
-          child: Column(
-            children: [
-              SizedBox(
-                height: 180,
-                child: FilledButton(
-                  onPressed:
-                      (panicInFlight || panicOnCooldown) ? null : onPanicTap,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.danger,
-                    shape: const CircleBorder(),
-                  ),
-                  child: Text(
-                    l10n.panicButton,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                        ),
-                  ),
-                ),
-              ),
-              Text(l10n.panicConfirm, textAlign: TextAlign.center),
-              const SizedBox(height: 4),
-              Text(
-                panicInFlight
-                    ? l10n.sendingAlert
-                    : panicOnCooldown
-                        ? l10n.panicCooldownMessage
-                        : panicActive
-                            ? l10n.panicModeActiveWaiting
-                            : (status ?? ''),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: panicActive || panicOnCooldown
-                      ? AppColors.danger
-                      : AppColors.inkSoft,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
         if (!usageAccess || !accessibility) ...[
           const SizedBox(height: AppSpacing.md),
           PaSectionCard(
@@ -433,6 +434,16 @@ class ChildBerandaTab extends StatelessWidget {
             ),
           ],
         ),
+        // Stays above every card that can come and go, so it needs no scrolling.
+        const SizedBox(height: 20),
+        _VrPanicSection(
+          enabled: !panicInFlight && !panicOnCooldown,
+          panicInFlight: panicInFlight,
+          panicOnCooldown: panicOnCooldown,
+          panicActive: panicActive,
+          status: status,
+          onHoldComplete: onPanicHoldComplete ?? onPanicTap,
+        ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
@@ -547,15 +558,6 @@ class ChildBerandaTab extends StatelessWidget {
             refresh: true,
           ),
         ],
-        const SizedBox(height: 20),
-        _VrPanicSection(
-          enabled: !panicInFlight && !panicOnCooldown,
-          panicInFlight: panicInFlight,
-          panicOnCooldown: panicOnCooldown,
-          panicActive: panicActive,
-          status: status,
-          onHoldComplete: onPanicHoldComplete ?? onPanicTap,
-        ),
         if (!usageAccess || !accessibility) ...[
           const SizedBox(height: 14),
           Material(
