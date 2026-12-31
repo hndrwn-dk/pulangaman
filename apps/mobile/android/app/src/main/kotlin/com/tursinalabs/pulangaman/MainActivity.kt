@@ -88,6 +88,10 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         LocationTrackingService.saveConfig(this, token, apiBaseUrl, panic)
+                        if (!LocationTrackingService.hasLocationPermission(this)) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
                         ContextCompat.startForegroundService(
                             this,
                             Intent(this, LocationTrackingService::class.java),
@@ -113,6 +117,10 @@ class MainActivity : FlutterActivity() {
                             resolvedBase,
                             panic,
                         )
+                        if (!LocationTrackingService.hasLocationPermission(this)) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
                         val intent = Intent(this, LocationTrackingService::class.java).apply {
                             action = LocationTrackingService.ACTION_UPDATE_CONFIG
                         }

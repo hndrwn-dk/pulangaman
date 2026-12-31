@@ -24,9 +24,11 @@ import '../screentime/screen_time_channel.dart';
 import 'child_beranda_tab.dart';
 import 'child_kabar_tab.dart';
 import 'child_layar_tab.dart';
+import 'child_location.dart';
 import 'child_usage_utils.dart';
 import 'background_location_disclosure_screen.dart';
 import 'location_tracking_channel.dart';
+import 'panic_status.dart';
 import 'panic_tap_counter.dart';
 import 'reminder_channel.dart';
 import '../../core/storage/session_store.dart';
@@ -49,6 +51,8 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
   String? _sharedWithLabel;
   bool _panicMode = false;
   bool _panicInFlight = false;
+  // The server has this device's current alert.
+  bool _panicDelivered = false;
   final PanicTapCounter _panicTapCounter = PanicTapCounter();
   String? _status;
   int _points = 0;
@@ -794,20 +798,18 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
     if (!mounted) return;
     // Always poll while panic UI is on; also once after resume to recover.
     if (!_panicMode && !_panicTapCounter.isOnCooldown) return;
+    if (!_panicDelivered) return;
     try {
       final data = await ref.read(apiClientProvider).get('/api/v1/panic/me/active');
-      final active = data['active'] == true;
-      final waitingParent = data['waitingParent'] == true;
-      final resolved = data['resolved'] == true;
-      if (active) return;
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
-      if (waitingParent) {
-        await _clearPanicState(message: l10n.panicAckedByParent);
-        return;
-      }
-      if (resolved || data['status'] == null) {
-        await _clearPanicState(message: l10n.panicResolvedSafe);
+      switch (panicUpdateFrom(data, delivered: _panicDelivered)) {
+        case PanicUpdate.none:
+          return;
+        case PanicUpdate.answered:
+          await _clearPanicState(message: l10n.panicAckedByParent);
+        case PanicUpdate.resolved:
+          await _clearPanicState(message: l10n.panicResolvedSafe);
       }
     } catch (_) {}
   }
@@ -1423,7 +1425,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
     }
 
     try {
-      await _locationChannel.start(
+      final started = await _locationChannel.start(
         token: token,
         apiBaseUrl: AppConfig.apiBaseUrl,
         panic: _panicMode,
@@ -1433,7 +1435,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
       unawaited(_syncZoneGeofences());
       if (!mounted) return;
       setState(() {
-        _tracking = true;
+        _tracking = started;
         _alwaysGranted = always.isGranted;
         _status = always.isGranted
             ? AppLocalizations.of(context).trackingOn
@@ -1526,20 +1528,21 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
     if (token == null) return;
     try {
       final running = await _locationChannel.isRunning();
+      final bool tracking;
       if (!running) {
-        await _locationChannel.start(
+        tracking = await _locationChannel.start(
           token: token,
           apiBaseUrl: AppConfig.apiBaseUrl,
           panic: _panicMode,
         );
       } else {
-        await _locationChannel.update(
+        tracking = await _locationChannel.update(
           token: token,
           apiBaseUrl: AppConfig.apiBaseUrl,
           panic: _panicMode,
         );
       }
-      if (mounted) setState(() => _tracking = true);
+      if (mounted) setState(() => _tracking = tracking);
     } catch (_) {}
   }
 
@@ -1669,9 +1672,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
   Future<void> _pushLocationOnce() async {
     try {
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
+        locationSettings: childLocationSettings(const Duration(seconds: 20)),
       );
       final body = <String, dynamic>{
         'lat': pos.latitude,
@@ -1718,6 +1719,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
           await api.post('/api/v1/location', body: item.payload);
         } else if (item.kind == 'panic') {
           await api.post('/api/v1/panic/trigger', body: item.payload);
+          _panicDelivered = true;
         }
         await queue.remove(item.id);
       } catch (_) {
@@ -1761,6 +1763,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
 
   Future<void> _firePanicAlert() async {
     _panicInFlight = true;
+    _panicDelivered = false;
     _panicTapCounter.markTriggered();
     _schedulePanicCooldownRefresh();
     if (mounted) {
@@ -1768,15 +1771,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
     }
     await _setPanicMode(true);
 
-    Position? pos;
-    try {
-      pos = await Geolocator.getCurrentPosition();
-    } catch (_) {}
-
-    final body = {
-      'lat': pos?.latitude ?? -6.2,
-      'lng': pos?.longitude ?? 106.8,
-    };
+    final body = await panicAlertBody();
 
     final online = await _isOnline();
     if (!online) {
@@ -1795,6 +1790,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
     try {
       final api = ref.read(apiClientProvider);
       await api.post('/api/v1/panic/trigger', body: body);
+      _panicDelivered = true;
       if (mounted) {
         ScaffoldMessenger.of(context).clearSnackBars();
         ScaffoldMessenger.of(context).showSnackBar(

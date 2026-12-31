@@ -38,7 +38,7 @@ class LocationTrackingService : Service(), LocationListener {
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(false))
+        enterForeground(false)
         workerThread = HandlerThread("location-upload").also { it.start() }
         workerHandler = Handler(workerThread!!.looper)
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
@@ -51,18 +51,39 @@ class LocationTrackingService : Service(), LocationListener {
                 return START_NOT_STICKY
             }
             ACTION_UPDATE_CONFIG -> {
-                startForeground(NOTIFICATION_ID, buildNotification(isPanic()))
+                if (!enterForeground(isPanic())) return START_NOT_STICKY
                 restartUpdates()
                 return START_STICKY
             }
             else -> {
-                startForeground(NOTIFICATION_ID, buildNotification(isPanic()))
+                if (!enterForeground(isPanic())) return START_NOT_STICKY
                 restartUpdates()
                 // Push immediately so parent sees movement ASAP.
                 workerHandler?.post { pushLastKnown() }
                 return START_STICKY
             }
         }
+    }
+
+    /**
+     * Android refuses this without location permission, and when it restarts
+     * the service in the background. Stop then; the app starts the service
+     * again when it is next opened.
+     */
+    private fun enterForeground(panic: Boolean): Boolean =
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification(panic))
+            true
+        } catch (error: SecurityException) {
+            stopRefused(error)
+        } catch (error: IllegalStateException) {
+            stopRefused(error)
+        }
+
+    private fun stopRefused(error: Exception): Boolean {
+        Log.w(TAG, "location service not allowed to run", error)
+        stopSelf()
+        return false
     }
 
     override fun onDestroy() {
@@ -96,7 +117,7 @@ class LocationTrackingService : Service(), LocationListener {
         } catch (_: Exception) {
         }
 
-        if (!hasLocationPermission()) {
+        if (!hasLocationPermission(this)) {
             Log.w(TAG, "location permission missing")
             return
         }
@@ -138,7 +159,7 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     private fun pushLastKnown() {
-        if (!hasLocationPermission()) return
+        if (!hasLocationPermission(this)) return
         val manager = locationManager ?: return
         val candidates = listOfNotNull(
             tryGetLast(manager, LocationManager.GPS_PROVIDER),
@@ -246,18 +267,6 @@ class LocationTrackingService : Service(), LocationListener {
 
     private fun isPanic(): Boolean = prefs.getBoolean(KEY_PANIC, false)
 
-    private fun hasLocationPermission(): Boolean {
-        val fine = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_FINE_LOCATION,
-        ) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-        ) == PackageManager.PERMISSION_GRANTED
-        return fine || coarse
-    }
-
     private fun ensureChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
@@ -298,6 +307,15 @@ class LocationTrackingService : Service(), LocationListener {
         private const val NOTIFICATION_ID = 4201
         private const val NORMAL_INTERVAL_MS = 10_000L
         private const val PANIC_INTERVAL_MS = 3_000L
+
+        fun hasLocationPermission(context: Context): Boolean =
+            listOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ).any {
+                ContextCompat.checkSelfPermission(context, it) ==
+                    PackageManager.PERMISSION_GRANTED
+            }
 
         fun saveConfig(
             context: Context,

@@ -4,28 +4,34 @@ class LocationTrackingChannel {
   static const _channel =
       MethodChannel('com.tursinalabs.pulangaman/location_tracking');
 
-  Future<void> start({
+  /// False when the app has no location permission; nothing is started then.
+  Future<bool> start({
     required String token,
     required String apiBaseUrl,
     bool panic = false,
   }) async {
-    await _channel.invokeMethod<bool>('startLocationTracking', {
+    final started =
+        await _channel.invokeMethod<bool>('startLocationTracking', {
       'token': token,
       'apiBaseUrl': apiBaseUrl,
       'panic': panic,
     });
+    return started == true;
   }
 
-  Future<void> update({
+  /// False when the app has no location permission.
+  Future<bool> update({
     String? token,
     String? apiBaseUrl,
     bool panic = false,
   }) async {
-    await _channel.invokeMethod<bool>('updateLocationTracking', {
+    final updated =
+        await _channel.invokeMethod<bool>('updateLocationTracking', {
       if (token != null) 'token': token,
       if (apiBaseUrl != null) 'apiBaseUrl': apiBaseUrl,
       'panic': panic,
     });
+    return updated == true;
   }
 
   Future<void> stop() async {
