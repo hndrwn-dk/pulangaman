@@ -5,6 +5,8 @@ import { sendSms } from './sms.js';
 import { broadcastToRoom, childRoom, guardianAlertRoom, parentRoom } from '../ws/server.js';
 import { childLocationKey, getRedis } from '../redis/client.js';
 
+type AlertLocation = { lat: number; lng: number } | null;
+
 type CascadeTimers = {
   sms?: NodeJS.Timeout;
   escalate?: NodeJS.Timeout;
@@ -92,8 +94,7 @@ async function notifyEmergencyContacts(alertId: string, childId: string): Promis
 async function notifyGuardians(params: {
   alertId: string;
   childId: string;
-  lat: number;
-  lng: number;
+  location: AlertLocation;
 }): Promise<void> {
   if (config.KILL_SWITCH_GUARDIAN_NOTIFY) {
     console.warn('kill_switch_guardian_notify_active', { alertId: params.alertId });
@@ -109,7 +110,7 @@ async function notifyGuardians(params: {
               WHEN gp.home_location IS NULL THEN NULL
               ELSE ST_Distance(
                 gp.home_location,
-                ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography
+                ST_SetSRID(ST_MakePoint($2::float8, $3::float8), 4326)::geography
               )
             END AS distance_m
      FROM child_approved_guardians cag
@@ -119,7 +120,7 @@ async function notifyGuardians(params: {
        AND gp.status = 'active'
      ORDER BY distance_m ASC NULLS LAST
      LIMIT 3`,
-    [params.childId, params.lng, params.lat],
+    [params.childId, params.location?.lng ?? null, params.location?.lat ?? null],
   );
 
   for (const guardian of guardians.rows) {
@@ -133,7 +134,7 @@ async function notifyGuardians(params: {
     const payload = {
       alertId: params.alertId,
       childId: params.childId,
-      childLocation: { lat: params.lat, lng: params.lng },
+      childLocation: params.location,
     };
 
     broadcastToRoom(guardianAlertRoom(guardian.guardian_id), 'guardian:alert_notify', payload);
@@ -204,29 +205,28 @@ async function notifySchoolContact(alertId: string, childId: string): Promise<vo
   );
 }
 
-async function escalate(alertId: string, childId: string, lat: number, lng: number): Promise<void> {
+async function escalate(alertId: string, childId: string, location: AlertLocation): Promise<void> {
   if (!(await alertStillActive(alertId))) {
     return;
   }
 
   await notifyEmergencyContacts(alertId, childId);
   await notifySchoolContact(alertId, childId);
-  await notifyGuardians({ alertId, childId, lat, lng });
+  await notifyGuardians({ alertId, childId, location });
 }
 
 export async function startPanicCascade(params: {
   alertId: string;
   childId: string;
   parentId: string;
-  lat: number;
-  lng: number;
+  location: AlertLocation;
 }): Promise<void> {
   cancelPanicCascade(params.alertId);
 
   const panicPayload = {
     alertId: params.alertId,
     childId: params.childId,
-    location: { lat: params.lat, lng: params.lng },
+    location: params.location,
     type: 'normal',
   };
 
@@ -261,7 +261,7 @@ export async function startPanicCascade(params: {
   }, config.PANIC_SMS_DELAY_MS);
 
   entry.escalate = setTimeout(() => {
-    void escalate(params.alertId, params.childId, params.lat, params.lng);
+    void escalate(params.alertId, params.childId, params.location);
   }, config.PANIC_ESCALATE_DELAY_MS);
 
   timers.set(params.alertId, entry);

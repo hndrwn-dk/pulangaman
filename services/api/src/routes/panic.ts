@@ -10,10 +10,24 @@ export const panicRouter = Router();
 
 panicRouter.use(requireAuth, rateLimit);
 
-const triggerSchema = z.object({
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
-});
+// Sent by older apps when the phone had no position.
+const PLACEHOLDER = { lat: -6.2, lng: 106.8 };
+
+const triggerSchema = z
+  .object({
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+  })
+  .refine((body) => (body.lat === undefined) === (body.lng === undefined), {
+    message: 'lat and lng go together',
+  })
+  .transform(({ lat, lng }) =>
+    lat === undefined ||
+    lng === undefined ||
+    (lat === PLACEHOLDER.lat && lng === PLACEHOLDER.lng)
+      ? null
+      : { lat, lng },
+  );
 
 /** Child: whether this device still has an active panic alert. */
 panicRouter.get('/me/active', async (req: AuthedRequest, res, next) => {
@@ -25,11 +39,11 @@ panicRouter.get('/me/active', async (req: AuthedRequest, res, next) => {
     }
 
     const result = await pool.query<{ id: string; status: string; created_at: Date }>(
-      `SELECT id, status, created_at
+      `SELECT id, status, triggered_at AS created_at
        FROM panic_alerts
        WHERE child_id = $1
          AND status IN ('active', 'guardian_notified', 'parent_responded')
-       ORDER BY created_at DESC
+       ORDER BY triggered_at DESC
        LIMIT 1`,
       [childId],
     );
@@ -68,13 +82,13 @@ panicRouter.get('/active', async (req: AuthedRequest, res, next) => {
       `SELECT pa.id,
               pa.child_id,
               pa.status,
-              pa.created_at,
+              pa.triggered_at AS created_at,
               ST_Y(pa.triggered_location::geometry) AS lat,
               ST_X(pa.triggered_location::geometry) AS lng
        FROM panic_alerts pa
        WHERE pa.parent_id = $1
          AND pa.status IN ('active', 'guardian_notified')
-       ORDER BY pa.created_at DESC
+       ORDER BY pa.triggered_at DESC
        LIMIT 20`,
       [userId],
     );
@@ -104,7 +118,7 @@ panicRouter.post('/trigger', async (req: AuthedRequest, res, next) => {
       return;
     }
 
-    const body = triggerSchema.parse(req.body);
+    const location = triggerSchema.parse(req.body ?? {});
     const parent = await pool.query<{ parent_id: string }>(
       `SELECT parent_id FROM parent_children WHERE child_id = $1 LIMIT 1`,
       [childId],
@@ -125,10 +139,10 @@ panicRouter.post('/trigger', async (req: AuthedRequest, res, next) => {
          VALUES (
            $1,
            $2,
-           ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography
+           ST_SetSRID(ST_MakePoint($3::float8, $4::float8), 4326)::geography
          )
          RETURNING id`,
-        [childId, parentId, body.lng, body.lat],
+        [childId, parentId, location?.lng ?? null, location?.lat ?? null],
       );
       alertId = alert.rows[0].id;
 
@@ -157,8 +171,7 @@ panicRouter.post('/trigger', async (req: AuthedRequest, res, next) => {
       alertId,
       childId,
       parentId,
-      lat: body.lat,
-      lng: body.lng,
+      location,
     });
 
     res.status(201).json({
