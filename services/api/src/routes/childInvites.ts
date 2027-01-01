@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../config.js';
@@ -14,19 +14,9 @@ import {
 import { rateLimit } from '../middleware/rateLimit.js';
 import { refreshSubscriptions } from '../ws/server.js';
 import { notifyParentChildJoined } from './childJoinNotify.js';
+import { generateInviteCode } from '../utils/inviteCode.js';
 
 export const childInvitesRouter = Router();
-
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-function generateInviteCode(): string {
-  const bytes = randomBytes(6);
-  let code = '';
-  for (let i = 0; i < 6; i += 1) {
-    code += CODE_ALPHABET[bytes[i]! % CODE_ALPHABET.length];
-  }
-  return code;
-}
 
 function normalizeCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');

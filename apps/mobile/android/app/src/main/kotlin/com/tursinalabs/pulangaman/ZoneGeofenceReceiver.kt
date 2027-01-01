@@ -73,8 +73,8 @@ class ZoneGeofenceReceiver : BroadcastReceiver() {
         val base = prefs.getString(LocationTrackingService.KEY_API_BASE, null)
             ?.trimEnd('/')
             ?: return
-        val token = prefs.getString(LocationTrackingService.KEY_TOKEN, null) ?: return
-        if (token.isBlank() || base.isBlank()) return
+        val token = ApiToken.current(context) ?: return
+        if (base.isBlank()) return
 
         val body = JSONObject()
             .put("lat", location.latitude)

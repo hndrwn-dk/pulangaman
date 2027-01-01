@@ -147,15 +147,19 @@ class LocationTrackingService : Service(), LocationListener {
             Log.e(TAG, "requestLocationUpdates failed", error)
         }
 
-        workerHandler?.removeCallbacksAndMessages(null)
-        scheduleHeartbeat(intervalMs)
+        // Only the heartbeat: dropping a waiting upload would leave [posting] set.
+        workerHandler?.removeCallbacks(heartbeat)
+        workerHandler?.postDelayed(heartbeat, intervalMs)
     }
 
-    private fun scheduleHeartbeat(intervalMs: Long) {
-        workerHandler?.postDelayed({
+    private val heartbeat = object : Runnable {
+        override fun run() {
             pushLastKnown()
-            scheduleHeartbeat(if (isPanic()) PANIC_INTERVAL_MS else NORMAL_INTERVAL_MS)
-        }, intervalMs)
+            workerHandler?.postDelayed(
+                this,
+                if (isPanic()) PANIC_INTERVAL_MS else NORMAL_INTERVAL_MS,
+            )
+        }
     }
 
     private fun pushLastKnown() {
@@ -196,8 +200,8 @@ class LocationTrackingService : Service(), LocationListener {
 
     private fun postLocation(location: Location) {
         val apiBase = prefs.getString(KEY_API_BASE, null)?.trimEnd('/') ?: return
-        val token = prefs.getString(KEY_TOKEN, null) ?: return
-        if (token.isBlank() || apiBase.isBlank()) return
+        val token = ApiToken.current(this) ?: return
+        if (apiBase.isBlank()) return
 
         val battery = readBattery()
         val body = JSONObject()
@@ -316,6 +320,13 @@ class LocationTrackingService : Service(), LocationListener {
                 ContextCompat.checkSelfPermission(context, it) ==
                     PackageManager.PERMISSION_GRANTED
             }
+
+        fun clearConfig(context: Context) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .apply()
+        }
 
         fun saveConfig(
             context: Context,

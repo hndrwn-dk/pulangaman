@@ -1,4 +1,5 @@
 import { pool } from '../db/pool.js';
+import { REPORT_IS_LIVE } from '../routes/reportsLogic.js';
 import { config } from '../config.js';
 import { haversineM, type LatLng } from './tripLogic.js';
 
@@ -41,12 +42,6 @@ function decodePolyline(encoded: string): LatLng[] {
 }
 
 async function activeReportPins(): Promise<Array<LatLng & { id: string; category: string }>> {
-  await pool.query(
-    `UPDATE community_reports
-     SET status = 'expired'
-     WHERE status = 'active' AND expires_at < now()`,
-  );
-
   const result = await pool.query<{
     id: string;
     category: string;
@@ -57,8 +52,7 @@ async function activeReportPins(): Promise<Array<LatLng & { id: string; category
             ST_Y(location::geometry) AS lat,
             ST_X(location::geometry) AS lng
      FROM community_reports
-     WHERE status IN ('active', 'verified')
-       AND (status = 'verified' OR expires_at > now())`,
+     WHERE ${REPORT_IS_LIVE}`,
   );
   return result.rows.map((r) => ({
     id: r.id,

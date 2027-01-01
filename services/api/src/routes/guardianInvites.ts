@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -19,24 +18,15 @@ import {
 } from '../middleware/roles.js';
 import {
   isValidInviteCodeLength,
+  generateInviteCode,
   normalizeInviteCode,
 } from '../utils/inviteCode.js';
 
 export const guardianInvitesRouter = Router();
 
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const INVITE_TTL_HOURS = 24;
 
 const accessLevelSchema = z.enum(['view', 'co_parent']);
-
-function generateInviteCode(): string {
-  const bytes = randomBytes(6);
-  let code = '';
-  for (let i = 0; i < 6; i += 1) {
-    code += CODE_ALPHABET[bytes[i]! % CODE_ALPHABET.length];
-  }
-  return code;
-}
 
 function toIsoUtc(value: Date | string): string {
   if (value instanceof Date) return value.toISOString();

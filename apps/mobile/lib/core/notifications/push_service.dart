@@ -121,6 +121,12 @@ class PushService {
     });
   }
 
+  /// Stops pushes to this phone for the account that signed out.
+  static Future<void> unregister() async {
+    _active = null;
+    await FirebaseMessaging.instance.deleteToken();
+  }
+
   Future<void> _postToken(String token) {
     return _apiClient.post('/api/v1/devices', body: {
       'fcmToken': token,

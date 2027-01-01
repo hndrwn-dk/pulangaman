@@ -34,11 +34,13 @@ import { tripsRouter } from './routes/trips.js';
 import { emergencyMeetingRouter } from './routes/emergencyMeetingPoints.js';
 import { weeklyDigestRouter } from './routes/weeklyDigest.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
+import { TRUSTED_PROXIES } from './middleware/trustedProxies.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', TRUSTED_PROXIES);
 
   app.use(
     helmet({

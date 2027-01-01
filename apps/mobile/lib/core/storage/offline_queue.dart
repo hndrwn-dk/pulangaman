@@ -69,4 +69,9 @@ class OfflineQueue {
     final db = await _open();
     await db.delete('intents', where: 'id = ?', whereArgs: [id]);
   }
+
+  Future<void> clear() async {
+    final db = await _open();
+    await db.delete('intents');
+  }
 }

@@ -290,7 +290,7 @@
   "resendOtp": "Kirim ulang kode",
   "changeNumber": "Ubah nomor",
   "sendOtpAction": "Kirim kode OTP",
-  "inviteCodeHintChild": "Minta kode 6 digit dari orang tua",
+  "inviteCodeHintChild": "Minta kode 8 karakter dari orang tua",
   "connecting": "Menghubungkan...",
   "sending": "Mengirim...",
   "featureCheckIn": "Check-in",
@@ -1533,7 +1533,7 @@
   "guardianInviteCodeBody": "Minta wali memasang PulangAman, masuk sebagai Wali, lalu masukkan kode ini di bagian Undangan.",
   "createGuardianInviteCode": "Buat kode undangan",
   "enterGuardianInviteCode": "Masukkan kode undangan",
-  "enterGuardianInviteCodeHint": "Minta kode 6 karakter dari orang tua utama",
+  "enterGuardianInviteCodeHint": "Minta kode 8 karakter dari orang tua utama",
   "guardianInviteRedeemed": "Undangan diterima untuk {name}",
   "@guardianInviteRedeemed": {
     "placeholders": {

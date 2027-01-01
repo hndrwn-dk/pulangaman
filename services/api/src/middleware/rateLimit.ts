@@ -1,11 +1,13 @@
 import type { NextFunction, Response } from 'express';
 import { config } from '../config.js';
 import type { AuthedRequest } from './auth.js';
+import { dropExpiredEveryMinute } from '../utils/expiringMap.js';
 import { shouldBypassRateLimit } from './rateLimitLogic.js';
 
 type Bucket = { count: number; resetAt: number };
 
 const buckets = new Map<string, Bucket>();
+dropExpiredEveryMinute(buckets, (bucket) => Date.now() >= bucket.resetAt);
 
 export function rateLimit(req: AuthedRequest, res: Response, next: NextFunction): void {
   if (shouldBypassRateLimit(req.method)) {

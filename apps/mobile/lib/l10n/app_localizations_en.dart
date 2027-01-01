@@ -527,7 +527,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sendOtpAction => 'Send OTP code';
 
   @override
-  String get inviteCodeHintChild => 'Ask your parent for a 6-digit code';
+  String get inviteCodeHintChild => 'Ask your parent for the 8-character code';
 
   @override
   String get connecting => 'Connecting...';
@@ -2533,7 +2533,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get enterGuardianInviteCodeHint =>
-      'Ask the primary parent for a 6-character code';
+      'Ask the primary parent for the 8-character code';
 
   @override
   String guardianInviteRedeemed(String name) {
