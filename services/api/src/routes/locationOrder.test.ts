@@ -39,4 +39,22 @@ describe('location upload order', () => {
       [recordedAt],
     );
   });
+
+  api.test('a last-seen time in the future does not hold back new positions', async () => {
+    const { child } = await api.makeFamily();
+    await api.query(
+      `UPDATE child_profiles SET last_seen_at = now() + interval '2 days' WHERE user_id = $1`,
+      [child.id],
+    );
+
+    const res = await api.call('POST', '/location', `dev:${child.uid}`, { lat: 1, lng: 1 });
+
+    assert.equal(res.status, 202);
+    const profile = await api.query<{ current: boolean }>(
+      `SELECT last_seen_at <= now() + interval '1 minute' AS current
+       FROM child_profiles WHERE user_id = $1`,
+      [child.id],
+    );
+    assert.equal(profile.rows[0].current, true);
+  });
 });

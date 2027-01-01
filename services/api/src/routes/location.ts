@@ -59,7 +59,9 @@ locationRouter.post('/', async (req: AuthedRequest, res, next) => {
 
     // Positions saved while offline arrive late: history only, no live update.
     const newer = await pool.query(
-      `SELECT 1 FROM child_profiles WHERE user_id = $1 AND last_seen_at > $2`,
+      `SELECT 1 FROM child_profiles
+       WHERE user_id = $1 AND last_seen_at > $2
+         AND last_seen_at <= now() + interval '1 minute'`,
       [childId, recordedAt],
     );
     if (newer.rowCount) {
