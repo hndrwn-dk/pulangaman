@@ -76,6 +76,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
   int _reminderCount = 0;
   List<Map<String, dynamic>> _reminders = [];
   bool _exactAlarmOk = true;
+  bool _exactAlarmPromptShown = false;
   final ScreenTimeChannel _screenTimeChannel = ScreenTimeChannel();
   final LocationTrackingChannel _locationChannel = LocationTrackingChannel();
   final ReminderChannel _reminderChannel = ReminderChannel();
@@ -909,7 +910,8 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
         _reminders = list;
         _reminderCount = list.length;
       });
-      if (!_exactAlarmOk && list.isNotEmpty) {
+      if (!_exactAlarmOk && !_exactAlarmPromptShown && list.isNotEmpty) {
+        _exactAlarmPromptShown = true;
         final alarmL10n = AppLocalizations.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

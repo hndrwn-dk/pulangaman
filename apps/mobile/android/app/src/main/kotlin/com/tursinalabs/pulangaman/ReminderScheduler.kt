@@ -204,8 +204,9 @@ object ReminderScheduler {
                 alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pending)
             }
         } catch (error: SecurityException) {
-            Log.e(TAG, "exact alarm not permitted", error)
-            alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            // Can be up to an hour late, but still fires while the phone is idle.
+            Log.w(TAG, "exact alarm not permitted", error)
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
         }
     }
 
