@@ -141,9 +141,12 @@ export async function refreshSubscriptions(...ids: string[]): Promise<void> {
 }
 
 export function attachWebSocketServer(server: Server): WebSocketServer {
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 
   wss.on('connection', (socket, req) => {
+    // ws closes the connection itself after an error.
+    socket.on('error', (error) => console.warn('ws_socket_error', error.message));
+
     // Buffer early frames until auth finishes — clients often subscribe
     // immediately after the WS handshake, before verifyIdToken resolves.
     const earlyMessages: Buffer[] = [];
@@ -151,7 +154,7 @@ export function attachWebSocketServer(server: Server): WebSocketServer {
     let client: Client | null = null;
 
     const onEarlyMessage = (raw: Buffer | ArrayBuffer | Buffer[]) => {
-      if (!ready) {
+      if (!ready && earlyMessages.length < 20) {
         earlyMessages.push(Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer));
       }
     };

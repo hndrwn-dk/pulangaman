@@ -28,12 +28,20 @@ import 'child_location.dart';
 import 'child_usage_utils.dart';
 import 'background_location_disclosure_screen.dart';
 import 'location_tracking_channel.dart';
+import 'offline_sender.dart';
 import 'panic_status.dart';
 import 'panic_tap_counter.dart';
 import 'reminder_channel.dart';
 import '../../core/storage/session_store.dart';
 
 final offlineQueueProvider = Provider<OfflineQueue>((ref) => OfflineQueue());
+
+final offlineSenderProvider = Provider<OfflineSender>(
+  (ref) => OfflineSender(
+    queue: ref.watch(offlineQueueProvider),
+    post: (path, body) => ref.read(apiClientProvider).post(path, body: body),
+  ),
+);
 
 class ChildHomeScreen extends ConsumerStatefulWidget {
   const ChildHomeScreen({super.key});
@@ -798,7 +806,11 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
     if (!mounted) return;
     // Always poll while panic UI is on; also once after resume to recover.
     if (!_panicMode && !_panicTapCounter.isOnCooldown) return;
-    if (!_panicDelivered) return;
+    if (!_panicDelivered) {
+      // The alert could not be sent yet: keep trying.
+      if (!_panicInFlight) await _flushQueue();
+      return;
+    }
     try {
       final data = await ref.read(apiClientProvider).get('/api/v1/panic/me/active');
       if (!mounted) return;
@@ -1710,21 +1722,10 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
 
   Future<void> _flushQueue() async {
     if (!await _isOnline()) return;
-    final queue = ref.read(offlineQueueProvider);
-    final api = ref.read(apiClientProvider);
-    final items = await queue.peekAll();
-    for (final item in items) {
-      try {
-        if (item.kind == 'location') {
-          await api.post('/api/v1/location', body: item.payload);
-        } else if (item.kind == 'panic') {
-          await api.post('/api/v1/panic/trigger', body: item.payload);
-          _panicDelivered = true;
-        }
-        await queue.remove(item.id);
-      } catch (_) {
-        break;
-      }
+    if (!mounted) return;
+    if (await ref.read(offlineSenderProvider).flush()) {
+      _panicDelivered = true;
+      if (mounted) setState(() {});
     }
   }
 
@@ -1945,6 +1946,9 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
               try {
                 await _locationChannel.clearZoneGeofences();
               } catch (_) {}
+              try {
+                await ref.read(offlineQueueProvider).clear();
+              } catch (_) {}
               await ref.read(authControllerProvider.notifier).logout();
             },
             icon: Icon(
@@ -1970,6 +1974,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
             status: _status,
             panicInFlight: _panicInFlight,
             panicOnCooldown: _panicTapCounter.isOnCooldown,
+            panicUndelivered: _panicMode && !_panicDelivered,
             panicActive: _panicMode,
             reminderCount: _reminderCount,
             exactAlarmOk: _exactAlarmOk,

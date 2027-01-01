@@ -6,7 +6,13 @@ import 'package:pulangaman/features/child/child_beranda_tab.dart';
 import 'package:pulangaman/l10n/app_localizations.dart';
 
 /// The child home screen with every optional card showing.
-Widget _home({required bool refresh, VoidCallback? onPanic}) => MaterialApp(
+Widget _home({
+  required bool refresh,
+  VoidCallback? onPanic,
+  bool onCooldown = false,
+  bool undelivered = false,
+}) =>
+    MaterialApp(
       theme: refresh
           ? ThemeData(extensions: const [VisualRefreshTheme()])
           : ThemeData(),
@@ -26,7 +32,8 @@ Widget _home({required bool refresh, VoidCallback? onPanic}) => MaterialApp(
           todayUsageSeconds: 0,
           status: 'Pelacakan aktif',
           panicInFlight: false,
-          panicOnCooldown: false,
+          panicOnCooldown: onCooldown,
+          panicUndelivered: undelivered,
           reminderCount: 0,
           exactAlarmOk: false,
           onPanicTap: onPanic ?? () {},
@@ -78,6 +85,21 @@ void main() {
         },
       );
     }
+  }
+
+  for (final refresh in [true, false]) {
+    testWidgets('says sent only once the alert arrived, refresh $refresh',
+        (tester) async {
+      final l10n = lookupAppLocalizations(const Locale('id'));
+      await tester.pumpWidget(
+        _home(refresh: refresh, onCooldown: true, undelivered: true),
+      );
+      expect(find.text(l10n.panicSendFailedRetrying), findsOneWidget);
+      expect(find.text(l10n.panicCooldownMessage), findsNothing);
+
+      await tester.pumpWidget(_home(refresh: refresh, onCooldown: true));
+      expect(find.text(l10n.panicCooldownMessage), findsOneWidget);
+    });
   }
 
   testWidgets('holding the panic button sends one alert', (tester) async {

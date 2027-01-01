@@ -75,6 +75,27 @@ export async function getPointById(id: string): Promise<MeetingPointRow | null> 
   return result.rows[0] ?? null;
 }
 
+/** Children user $1 manages, as primary parent or active co-parent. */
+const MANAGED_CHILDREN = `
+  SELECT child_id FROM parent_children WHERE parent_id = $1
+  UNION
+  SELECT child_id FROM child_approved_guardians
+  WHERE guardian_id = $1
+    AND status = 'active'
+    AND access_level = 'co_parent'
+`;
+
+/** The targets of an activation that the user still manages. */
+async function managedTargets(
+  userId: string,
+  targets: unknown,
+): Promise<ActivateTargetResult[]> {
+  if (!Array.isArray(targets)) return [];
+  const managed = await pool.query<{ child_id: string }>(MANAGED_CHILDREN, [userId]);
+  const ids = new Set(managed.rows.map((row) => row.child_id));
+  return (targets as ActivateTargetResult[]).filter((t) => ids.has(t.childId));
+}
+
 async function clearPrimary(childId: string): Promise<void> {
   await pool.query(
     `UPDATE emergency_meeting_points
@@ -168,10 +189,11 @@ export async function deletePoint(id: string): Promise<boolean> {
   return (result.rowCount ?? 0) > 0;
 }
 
-/** Removes every meeting point owned by this parent (all children). */
+/** Removes the points this user added for children they still manage. */
 export async function deleteAllPointsForParent(parentId: string): Promise<number> {
   const result = await pool.query(
-    `DELETE FROM emergency_meeting_points WHERE parent_id = $1`,
+    `DELETE FROM emergency_meeting_points
+     WHERE parent_id = $1 AND child_id IN (${MANAGED_CHILDREN})`,
     [parentId],
   );
   return result.rowCount ?? 0;
@@ -315,14 +337,7 @@ export async function activateMeetingPoints(params: {
   }
 
   const children = await pool.query<{ id: string; name: string }>(
-    `SELECT u.id, u.name FROM (
-       SELECT child_id FROM parent_children WHERE parent_id = $1
-       UNION
-       SELECT child_id FROM child_approved_guardians
-       WHERE guardian_id = $1
-         AND status = 'active'
-         AND access_level = 'co_parent'
-     ) managed
+    `SELECT u.id, u.name FROM (${MANAGED_CHILDREN}) managed
      JOIN users u ON u.id = managed.child_id
      ORDER BY u.name`,
     [params.parentId],
@@ -506,7 +521,8 @@ export async function getActiveActivationForParent(
   const row = result.rows[0];
   if (!row) return null;
 
-  const targets = Array.isArray(row.targets) ? row.targets : [];
+  const targets = await managedTargets(parentId, row.targets);
+  if (targets.length === 0) return null;
   const children: ActivationChildStatus[] = [];
   for (const t of targets) {
     const point = t.meetingPointId ? await getPointById(t.meetingPointId) : null;
@@ -562,7 +578,7 @@ export async function resolveActivations(params: {
 
   for (const row of result.rows) {
     const resolvedAt = row.resolved_at.toISOString();
-    const targets = Array.isArray(row.targets) ? row.targets : [];
+    const targets = await managedTargets(params.parentId, row.targets);
     for (const t of targets) {
       if (!t.notified) continue;
       await sendFcmToUser(

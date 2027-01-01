@@ -205,14 +205,25 @@ async function notifySchoolContact(alertId: string, childId: string): Promise<vo
   );
 }
 
+/** One failing step must not stop the others. */
+async function attempt(step: string, alertId: string, run: () => Promise<void>): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    console.error('panic_step_failed', { step, alertId, error: String(error) });
+  }
+}
+
 async function escalate(alertId: string, childId: string, location: AlertLocation): Promise<void> {
   if (!(await alertStillActive(alertId))) {
     return;
   }
 
-  await notifyEmergencyContacts(alertId, childId);
-  await notifySchoolContact(alertId, childId);
-  await notifyGuardians({ alertId, childId, location });
+  await Promise.all([
+    attempt('guardians', alertId, () => notifyGuardians({ alertId, childId, location })),
+    attempt('contacts', alertId, () => notifyEmergencyContacts(alertId, childId)),
+    attempt('school', alertId, () => notifySchoolContact(alertId, childId)),
+  ]);
 }
 
 export async function startPanicCascade(params: {
@@ -257,11 +268,15 @@ export async function startPanicCascade(params: {
 
   const entry: CascadeTimers = {};
   entry.sms = setTimeout(() => {
-    void notifyParentSms(params.alertId, params.parentId, params.childId);
+    void attempt('parent_sms', params.alertId, () =>
+      notifyParentSms(params.alertId, params.parentId, params.childId),
+    );
   }, config.PANIC_SMS_DELAY_MS);
 
   entry.escalate = setTimeout(() => {
-    void escalate(params.alertId, params.childId, params.location);
+    void attempt('escalate', params.alertId, () =>
+      escalate(params.alertId, params.childId, params.location),
+    );
   }, config.PANIC_ESCALATE_DELAY_MS);
 
   timers.set(params.alertId, entry);

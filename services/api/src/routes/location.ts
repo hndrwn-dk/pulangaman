@@ -40,7 +40,10 @@ locationRouter.post('/', async (req: AuthedRequest, res, next) => {
     }
 
     const body = locationSchema.parse(req.body);
-    const recordedAt = body.recordedAt ?? new Date().toISOString();
+    // A phone clock that runs ahead must not block later positions.
+    const recordedAt = new Date(
+      Math.min(Date.now(), body.recordedAt ? Date.parse(body.recordedAt) : Infinity),
+    ).toISOString();
 
     await pool.query(
       `INSERT INTO location_history (child_id, recorded_at, location, accuracy_m, source)
@@ -53,6 +56,16 @@ locationRouter.post('/', async (req: AuthedRequest, res, next) => {
        )`,
       [childId, recordedAt, body.lng, body.lat, body.accuracyM ?? null, body.source],
     );
+
+    // Positions saved while offline arrive late: history only, no live update.
+    const newer = await pool.query(
+      `SELECT 1 FROM child_profiles WHERE user_id = $1 AND last_seen_at > $2`,
+      [childId, recordedAt],
+    );
+    if (newer.rowCount) {
+      res.status(202).json({ accepted: true });
+      return;
+    }
 
     const redis = getRedis();
     if (redis.status !== 'ready') {
