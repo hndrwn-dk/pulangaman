@@ -128,6 +128,7 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "stopLocationTracking" -> {
+                        LocationTrackingService.clearConfig(this)
                         val intent = Intent(this, LocationTrackingService::class.java).apply {
                             action = LocationTrackingService.ACTION_STOP
                         }

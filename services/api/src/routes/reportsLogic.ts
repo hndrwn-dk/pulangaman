@@ -11,7 +11,22 @@ export function canCreateCommunityReport(roles: string[]): boolean {
   );
 }
 
-export function canModerateCommunityReport(roles: string[]): boolean {
+/** Different adults who must flag a report before it is no longer shown. */
+const FLAGS_TO_HIDE = 3;
+
+/** SQL condition for the community reports that are currently shown. */
+export const REPORT_IS_LIVE = `
+  community_reports.status IN ('active', 'verified')
+  AND community_reports.expires_at > now()
+  AND (SELECT COUNT(DISTINCT f.user_id) FROM community_report_flags f
+       JOIN user_roles r ON r.user_id = f.user_id AND r.role <> 'child'
+       WHERE f.report_id = community_reports.id) < ${FLAGS_TO_HIDE}`;
+
+export function canRemoveAnyCommunityReport(roles: string[]): boolean {
+  return roles.includes('school_admin');
+}
+
+export function canVerifyCommunityReport(roles: string[]): boolean {
   return roles.some((role) => role === 'parent' || role === 'school_admin');
 }
 
@@ -25,6 +40,8 @@ export type ReportRow = {
   verified_at: Date | string | null;
   lat: number | string;
   lng: number | string;
+  /** Whether the reader created it. */
+  mine: boolean;
 };
 
 /** Public payload: no reporter id/name and snapped coordinates only. */
@@ -38,6 +55,7 @@ export function publicReportPayload(row: ReportRow): {
   verified_at: Date | string | null;
   lat: number;
   lng: number;
+  mine: boolean;
 } {
   return {
     id: row.id,
@@ -49,5 +67,6 @@ export function publicReportPayload(row: ReportRow): {
     verified_at: row.verified_at,
     lat: snapReportCoord(Number(row.lat)),
     lng: snapReportCoord(Number(row.lng)),
+    mine: row.mine,
   };
 }

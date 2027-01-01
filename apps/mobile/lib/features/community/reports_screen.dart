@@ -1036,7 +1036,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                   onFixed: () => _markFixed(r),
                                   onFlag: () => unawaited(_flagReport(r)),
                                   onHide: () => unawaited(_hideReport(r)),
-                                  onRemove: () => unawaited(_removeReport(r)),
+                                  onRemove: r['mine'] == true
+                                      ? () => unawaited(_removeReport(r))
+                                      : null,
                                 ),
                               ),
                             ),
@@ -1338,7 +1340,9 @@ class _ReportCard extends StatelessWidget {
   final VoidCallback onFixed;
   final VoidCallback onFlag;
   final VoidCallback onHide;
-  final VoidCallback onRemove;
+
+  /// Null when the reader may not remove this report.
+  final VoidCallback? onRemove;
 
   _IconStyle get _iconStyle {
     switch (category) {
@@ -1456,7 +1460,7 @@ class _ReportCard extends StatelessWidget {
                           onSelected: (value) {
                             if (value == 'flag') onFlag();
                             if (value == 'hide') onHide();
-                            if (value == 'remove') onRemove();
+                            if (value == 'remove') onRemove?.call();
                           },
                           itemBuilder: (ctx) => [
                             PopupMenuItem(
@@ -1467,10 +1471,11 @@ class _ReportCard extends StatelessWidget {
                               value: 'hide',
                               child: Text(l10n.reportHideAction),
                             ),
-                            PopupMenuItem(
-                              value: 'remove',
-                              child: Text(l10n.reportRemoveAction),
-                            ),
+                            if (onRemove != null)
+                              PopupMenuItem(
+                                value: 'remove',
+                                child: Text(l10n.reportRemoveAction),
+                              ),
                           ],
                         ),
                       ],

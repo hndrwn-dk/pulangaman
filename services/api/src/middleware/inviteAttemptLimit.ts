@@ -1,7 +1,14 @@
 import { config } from '../config.js';
+import { dropExpiredEveryMinute } from '../utils/expiringMap.js';
 
 type Attempt = { failures: number; windowStart: number; lockedUntil: number | null };
 const attempts = new Map<string, Attempt>();
+dropExpiredEveryMinute(
+  attempts,
+  (entry) =>
+    Date.now() >=
+    Math.max(entry.windowStart + config.INVITE_ATTEMPT_WINDOW_MS, entry.lockedUntil ?? 0),
+);
 
 export function isInviteLocked(key: string): boolean {
   const entry = attempts.get(key);

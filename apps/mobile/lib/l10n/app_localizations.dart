@@ -1055,7 +1055,7 @@ abstract class AppLocalizations {
   /// No description provided for @inviteCodeHintChild.
   ///
   /// In id, this message translates to:
-  /// **'Minta kode 6 digit dari orang tua'**
+  /// **'Minta kode 8 karakter dari orang tua'**
   String get inviteCodeHintChild;
 
   /// No description provided for @connecting.
@@ -4541,7 +4541,7 @@ abstract class AppLocalizations {
   /// No description provided for @enterGuardianInviteCodeHint.
   ///
   /// In id, this message translates to:
-  /// **'Minta kode 6 karakter dari orang tua utama'**
+  /// **'Minta kode 8 karakter dari orang tua utama'**
   String get enterGuardianInviteCodeHint;
 
   /// No description provided for @guardianInviteRedeemed.

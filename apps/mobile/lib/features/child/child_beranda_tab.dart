@@ -21,6 +21,7 @@ class ChildBerandaTab extends StatelessWidget {
     required this.status,
     required this.panicInFlight,
     required this.panicOnCooldown,
+    this.panicUndelivered = false,
     this.panicActive = false,
     required this.reminderCount,
     required this.exactAlarmOk,
@@ -64,6 +65,9 @@ class ChildBerandaTab extends StatelessWidget {
   final String? status;
   final bool panicInFlight;
   final bool panicOnCooldown;
+
+  /// An alert was triggered but has not reached the server yet.
+  final bool panicUndelivered;
   final bool panicActive;
   final int reminderCount;
   final bool exactAlarmOk;
@@ -176,11 +180,13 @@ class ChildBerandaTab extends StatelessWidget {
               Text(
                 panicInFlight
                     ? l10n.sendingAlert
-                    : panicOnCooldown
-                        ? l10n.panicCooldownMessage
-                        : panicActive
-                            ? l10n.panicModeActiveWaiting
-                            : (status ?? ''),
+                    : panicUndelivered
+                        ? l10n.panicSendFailedRetrying
+                        : panicOnCooldown
+                            ? l10n.panicCooldownMessage
+                            : panicActive
+                                ? l10n.panicModeActiveWaiting
+                                : (status ?? ''),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: panicActive || panicOnCooldown
@@ -440,6 +446,7 @@ class ChildBerandaTab extends StatelessWidget {
           enabled: !panicInFlight && !panicOnCooldown,
           panicInFlight: panicInFlight,
           panicOnCooldown: panicOnCooldown,
+          panicUndelivered: panicUndelivered,
           panicActive: panicActive,
           status: status,
           onHoldComplete: onPanicHoldComplete ?? onPanicTap,
@@ -715,6 +722,7 @@ class _VrPanicSection extends StatelessWidget {
     required this.enabled,
     required this.panicInFlight,
     required this.panicOnCooldown,
+    required this.panicUndelivered,
     required this.panicActive,
     required this.status,
     required this.onHoldComplete,
@@ -723,6 +731,7 @@ class _VrPanicSection extends StatelessWidget {
   final bool enabled;
   final bool panicInFlight;
   final bool panicOnCooldown;
+  final bool panicUndelivered;
   final bool panicActive;
   final String? status;
   final VoidCallback onHoldComplete;
@@ -733,11 +742,13 @@ class _VrPanicSection extends StatelessWidget {
     final jakarta = GoogleFonts.plusJakartaSans().fontFamily;
     final statusText = panicInFlight
         ? l10n.sendingAlert
-        : panicOnCooldown
-            ? l10n.panicCooldownMessage
-            : panicActive
-                ? l10n.panicModeActiveWaiting
-                : (status ?? '');
+        : panicUndelivered
+            ? l10n.panicSendFailedRetrying
+            : panicOnCooldown
+                ? l10n.panicCooldownMessage
+                : panicActive
+                    ? l10n.panicModeActiveWaiting
+                    : (status ?? '');
 
     return Material(
       color: VisualRefreshColors.dangerTint,

@@ -176,7 +176,7 @@
   "resendOtp": "Resend code",
   "changeNumber": "Change number",
   "sendOtpAction": "Send OTP code",
-  "inviteCodeHintChild": "Ask your parent for a 6-digit code",
+  "inviteCodeHintChild": "Ask your parent for the 8-character code",
   "connecting": "Connecting...",
   "sending": "Sending...",
   "featureCheckIn": "Check-in",
@@ -1097,7 +1097,7 @@
   "guardianInviteCodeBody": "Ask the guardian to install PulangAman, sign in as Guardian, then enter this code under Invites.",
   "createGuardianInviteCode": "Create invite code",
   "enterGuardianInviteCode": "Enter invite code",
-  "enterGuardianInviteCodeHint": "Ask the primary parent for a 6-character code",
+  "enterGuardianInviteCodeHint": "Ask the primary parent for the 8-character code",
   "guardianInviteRedeemed": "Invite accepted for {name}",
   "@guardianInviteRedeemed": {
     "placeholders": {

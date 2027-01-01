@@ -529,7 +529,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get sendOtpAction => 'Kirim kode OTP';
 
   @override
-  String get inviteCodeHintChild => 'Minta kode 6 digit dari orang tua';
+  String get inviteCodeHintChild => 'Minta kode 8 karakter dari orang tua';
 
   @override
   String get connecting => 'Menghubungkan...';
@@ -2533,7 +2533,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get enterGuardianInviteCodeHint =>
-      'Minta kode 6 karakter dari orang tua utama';
+      'Minta kode 8 karakter dari orang tua utama';
 
   @override
   String guardianInviteRedeemed(String name) {

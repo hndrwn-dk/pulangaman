@@ -6,8 +6,10 @@ import { rateLimit } from '../middleware/rateLimit.js';
 import { config } from '../config.js';
 import {
   canCreateCommunityReport,
-  canModerateCommunityReport,
+  canRemoveAnyCommunityReport,
+  canVerifyCommunityReport,
   publicReportPayload,
+  REPORT_IS_LIVE,
   snapReportCoord,
   type ReportRow,
 } from './reportsLogic.js';
@@ -26,6 +28,9 @@ const reportSchema = z.object({
 const flagSchema = z.object({
   reason: z.string().max(200).optional(),
 });
+
+const reportExpiry = () =>
+  new Date(Date.now() + config.COMMUNITY_REPORT_TTL_HOURS * 3_600_000).toISOString();
 
 async function userRoles(userId: string): Promise<string[]> {
   const roles = await pool.query<{ role: string }>(
@@ -52,9 +57,7 @@ reportsRouter.post('/', async (req: AuthedRequest, res, next) => {
     const body = reportSchema.parse(req.body);
     const lat = snapReportCoord(body.lat);
     const lng = snapReportCoord(body.lng);
-    const expiresAt = new Date(
-      Date.now() + config.COMMUNITY_REPORT_TTL_HOURS * 3_600_000,
-    ).toISOString();
+    const expiresAt = reportExpiry();
 
     const result = await pool.query<{ id: string }>(
       `INSERT INTO community_reports (
@@ -91,17 +94,17 @@ reportsRouter.get('/', async (req: AuthedRequest, res, next) => {
     await pool.query(
       `UPDATE community_reports
        SET status = 'expired'
-       WHERE status = 'active'
+       WHERE status IN ('active', 'verified')
          AND expires_at < now()`,
     );
 
     const result = await pool.query<ReportRow>(
       `SELECT id, category, note, status, expires_at, created_at, verified_at,
               ST_Y(location::geometry) AS lat,
-              ST_X(location::geometry) AS lng
+              ST_X(location::geometry) AS lng,
+              reporter_id IS NOT DISTINCT FROM $1::uuid AS mine
        FROM community_reports
-       WHERE status IN ('active', 'verified')
-         AND (status = 'verified' OR expires_at > now())
+       WHERE ${REPORT_IS_LIVE}
          AND NOT EXISTS (
            SELECT 1 FROM community_report_hides h
            WHERE h.report_id = community_reports.id AND h.user_id = $1
@@ -126,18 +129,19 @@ reportsRouter.post('/:id/verify', async (req: AuthedRequest, res, next) => {
     }
 
     const roles = await userRoles(userId);
-    if (!canModerateCommunityReport(roles)) {
+    if (!canVerifyCommunityReport(roles)) {
       res.status(403).json({ error: 'verify_role_required' });
       return;
     }
 
     const reportId = String(req.params.id);
+    // Confirming keeps the report for another full period, not forever.
     const result = await pool.query(
       `UPDATE community_reports
-       SET status = 'verified', verified_at = now()
-       WHERE id = $1 AND status IN ('active', 'verified')
+       SET status = 'verified', verified_at = now(), expires_at = $2
+       WHERE id = $1 AND ${REPORT_IS_LIVE}
        RETURNING id, status`,
-      [reportId],
+      [reportId, reportExpiry()],
     );
     if (result.rowCount === 0) {
       res.status(404).json({ error: 'report_not_found' });
@@ -233,13 +237,16 @@ reportsRouter.post('/:id/remove', async (req: AuthedRequest, res, next) => {
       return;
     }
 
-    const roles = await userRoles(userId);
-    if (!canModerateCommunityReport(roles)) {
-      res.status(403).json({ error: 'remove_role_required' });
+    const reportId = String(req.params.id);
+    const own = await pool.query(
+      `SELECT 1 FROM community_reports WHERE id = $1 AND reporter_id = $2`,
+      [reportId, userId],
+    );
+    if (own.rowCount === 0 && !canRemoveAnyCommunityReport(await userRoles(userId))) {
+      res.status(403).json({ error: 'remove_own_report_only' });
       return;
     }
 
-    const reportId = String(req.params.id);
     const result = await pool.query(
       `UPDATE community_reports
        SET status = 'removed'

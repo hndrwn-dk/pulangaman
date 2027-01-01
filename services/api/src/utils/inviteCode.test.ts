@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isValidInviteCodeLength, normalizeInviteCode } from './inviteCode.js';
+import { generateInviteCode, isValidInviteCodeLength, normalizeInviteCode } from './inviteCode.js';
 
 describe('normalizeInviteCode', () => {
   it('strips spaces and uppercases', () => {
@@ -22,5 +22,13 @@ describe('isValidInviteCodeLength', () => {
   it('rejects empty or too-short after normalize', () => {
     assert.equal(isValidInviteCodeLength(''), false);
     assert.equal(isValidInviteCodeLength('AB'), false);
+  });
+});
+
+describe('generateInviteCode', () => {
+  it('makes eight characters that are easy to read aloud', () => {
+    for (let i = 0; i < 200; i += 1) {
+      assert.match(generateInviteCode(), /^[A-HJ-NP-Z2-9]{8}$/);
+    }
   });
 });

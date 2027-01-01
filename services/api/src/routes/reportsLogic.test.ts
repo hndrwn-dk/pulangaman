@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   canCreateCommunityReport,
-  canModerateCommunityReport,
+  canRemoveAnyCommunityReport,
+  canVerifyCommunityReport,
   publicReportPayload,
   snapReportCoord,
 } from './reportsLogic.js';
@@ -27,12 +28,19 @@ describe('canCreateCommunityReport', () => {
   });
 });
 
-describe('canModerateCommunityReport', () => {
-  it('allows parent and school admin to remove', () => {
-    assert.equal(canModerateCommunityReport(['parent']), true);
-    assert.equal(canModerateCommunityReport(['school_admin']), true);
-    assert.equal(canModerateCommunityReport(['guardian']), false);
-    assert.equal(canModerateCommunityReport(['child']), false);
+describe('canVerifyCommunityReport', () => {
+  it('allows parent and school admin to confirm', () => {
+    assert.equal(canVerifyCommunityReport(['parent']), true);
+    assert.equal(canVerifyCommunityReport(['school_admin']), true);
+    assert.equal(canVerifyCommunityReport(['guardian']), false);
+    assert.equal(canVerifyCommunityReport(['child']), false);
+  });
+});
+
+describe('canRemoveAnyCommunityReport', () => {
+  it('allows only school admins', () => {
+    assert.equal(canRemoveAnyCommunityReport(['school_admin']), true);
+    assert.equal(canRemoveAnyCommunityReport(['parent', 'guardian']), false);
   });
 });
 
@@ -48,9 +56,11 @@ describe('publicReportPayload', () => {
       verified_at: null,
       lat: -6.208876,
       lng: 106.845599,
+      mine: true,
     });
     assert.equal(payload.lat, -6.209);
     assert.equal(payload.lng, 106.846);
+    assert.equal(payload.mine, true);
     assert.equal('reporter_id' in payload, false);
     assert.equal('reporter_name' in payload, false);
   });

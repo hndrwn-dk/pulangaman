@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config.dart';
 import '../../core/network/api_client.dart';
+import '../../core/notifications/push_service.dart';
 import '../../core/storage/session_store.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -348,6 +349,9 @@ class AuthController extends StateNotifier<AuthState> {
     if (!AppConfig.useDevAuth && Firebase.apps.isNotEmpty) {
       try {
         await FirebaseAuth.instance.signOut();
+      } catch (_) {}
+      try {
+        await PushService.unregister();
       } catch (_) {}
     }
   }
