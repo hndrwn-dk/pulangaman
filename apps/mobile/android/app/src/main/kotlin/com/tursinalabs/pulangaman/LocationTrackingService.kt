@@ -1,8 +1,7 @@
 package com.tursinalabs.pulangaman
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
+import android.app.Notification
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -17,7 +16,6 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.io.OutputStreamWriter
@@ -37,8 +35,7 @@ class LocationTrackingService : Service(), LocationListener {
 
     override fun onCreate() {
         super.onCreate()
-        ensureChannel()
-        enterForeground(false)
+        enterForeground(isPanic())
         workerThread = HandlerThread("location-upload").also { it.start() }
         workerHandler = Handler(workerThread!!.looper)
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
@@ -46,17 +43,16 @@ class LocationTrackingService : Service(), LocationListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> {
-                stopSelf()
-                return START_NOT_STICKY
+            MonitoringNotice.ACTION_SHOW -> {
+                return if (enterForeground(isPanic())) START_STICKY else START_NOT_STICKY
             }
             ACTION_UPDATE_CONFIG -> {
-                if (!enterForeground(isPanic())) return START_NOT_STICKY
+                if (!enterForeground(isPanic()) || !keepRunning()) return START_NOT_STICKY
                 restartUpdates()
                 return START_STICKY
             }
             else -> {
-                if (!enterForeground(isPanic())) return START_NOT_STICKY
+                if (!enterForeground(isPanic()) || !keepRunning()) return START_NOT_STICKY
                 restartUpdates()
                 // Push immediately so parent sees movement ASAP.
                 workerHandler?.post { pushLastKnown() }
@@ -79,6 +75,14 @@ class LocationTrackingService : Service(), LocationListener {
         } catch (error: IllegalStateException) {
             stopRefused(error)
         }
+
+    /** Stops, and returns false, once the child can no longer see the notice. */
+    private fun keepRunning(): Boolean {
+        if (mayRun(this)) return true
+        Log.w(TAG, "stopped: no location permission or notifications are off")
+        stopSelf()
+        return false
+    }
 
     private fun stopRefused(error: Exception): Boolean {
         Log.w(TAG, "location service not allowed to run", error)
@@ -154,6 +158,7 @@ class LocationTrackingService : Service(), LocationListener {
 
     private val heartbeat = object : Runnable {
         override fun run() {
+            if (!keepRunning()) return
             pushLastKnown()
             workerHandler?.postDelayed(
                 this,
@@ -182,6 +187,7 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     private fun maybePost(location: Location, force: Boolean = false) {
+        if (!keepRunning()) return
         val now = System.currentTimeMillis()
         val minGap = if (isPanic()) PANIC_INTERVAL_MS else NORMAL_INTERVAL_MS
         if (!force && now - lastPostedAt < minGap / 2) return
@@ -269,35 +275,28 @@ class LocationTrackingService : Service(), LocationListener {
         }
     }
 
-    private fun isPanic(): Boolean = prefs.getBoolean(KEY_PANIC, false)
+    private fun isPanic(): Boolean = isPanic(this)
 
-    private fun ensureChannel() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "Pelacakan lokasi",
-                NotificationManager.IMPORTANCE_LOW,
-            ),
-        )
-    }
-
-    private fun buildNotification(panic: Boolean) =
-        NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(
-                if (panic) "Mode panik aktif" else "PulangAman aktif — lokasi dibagikan ke keluarga",
-            )
-            .setContentText(
-                if (panic) {
-                    "Lokasi dikirim lebih sering agar orang tua dan wali bisa memantau"
-                } else {
-                    "Orang tua dan wali yang disetujui dapat melihat posisi kamu"
-                },
-            )
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
+    private fun buildNotification(panic: Boolean): Notification {
+        val english = AppLocalePrefs.isEnglish(this)
+        val title = when {
+            panic && english -> "Panic mode is on"
+            panic -> "Mode panik aktif"
+            english -> "PulangAman is on — location shared with family"
+            else -> "PulangAman aktif — lokasi dibagikan ke keluarga"
+        }
+        val text = when {
+            panic && english ->
+                "Your location is sent more often so parents and guardians can follow you"
+            panic ->
+                "Lokasi dikirim lebih sering agar orang tua dan wali bisa memantau"
+            english -> "Parents and approved guardians can see where you are"
+            else -> "Orang tua dan wali yang disetujui dapat melihat posisi kamu"
+        }
+        return MonitoringNotice
+            .builder(this, MonitoringNotice.LOCATION_CHANNEL, title, text)
             .build()
+    }
 
     companion object {
         private const val TAG = "LocationTracking"
@@ -305,9 +304,7 @@ class LocationTrackingService : Service(), LocationListener {
         const val KEY_TOKEN = "auth_token"
         const val KEY_API_BASE = "api_base_url"
         const val KEY_PANIC = "panic_mode"
-        const val ACTION_STOP = "com.tursinalabs.pulangaman.STOP_LOCATION"
         const val ACTION_UPDATE_CONFIG = "com.tursinalabs.pulangaman.UPDATE_LOCATION"
-        private const val CHANNEL_ID = "location_tracking"
         private const val NOTIFICATION_ID = 4201
         private const val NORMAL_INTERVAL_MS = 10_000L
         private const val PANIC_INTERVAL_MS = 3_000L
@@ -320,6 +317,28 @@ class LocationTrackingService : Service(), LocationListener {
                 ContextCompat.checkSelfPermission(context, it) ==
                     PackageManager.PERMISSION_GRANTED
             }
+
+        /**
+         * Tracking runs only while the child can see that it does. An alert the
+         * child raised is the exception: it must reach the family either way.
+         */
+        fun mayRun(context: Context): Boolean =
+            hasLocationPermission(context) &&
+                (MonitoringNotice.isVisible(context) || isPanic(context))
+
+        /**
+         * True when tracking was on and may start while the app is closed. Always
+         * needs the notice: an old alert may have been closed in the meantime.
+         */
+        fun canResume(context: Context): Boolean =
+            ApiToken.isSignedIn(context) &&
+                hasLocationPermission(context) &&
+                ZoneGeofenceManager.hasBackgroundLocation(context) &&
+                MonitoringNotice.isVisible(context)
+
+        private fun isPanic(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_PANIC, false)
 
         fun clearConfig(context: Context) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

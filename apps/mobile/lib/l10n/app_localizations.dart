@@ -1208,6 +1208,30 @@ abstract class AppLocalizations {
   /// **'Lanjutkan'**
   String get bgLocationDisclosureContinue;
 
+  /// No description provided for @trackingNeedsNotice.
+  ///
+  /// In id, this message translates to:
+  /// **'Lokasi belum dibagikan — nyalakan notifikasi dulu'**
+  String get trackingNeedsNotice;
+
+  /// No description provided for @noticeNeededTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Nyalakan notifikasi dulu'**
+  String get noticeNeededTitle;
+
+  /// No description provided for @noticeNeededBody.
+  ///
+  /// In id, this message translates to:
+  /// **'Lokasi kamu belum dibagikan ke keluarga. PulangAman hanya membagikan lokasi kalau notifikasinya terlihat di HP kamu. Tombol panik tetap berfungsi.'**
+  String get noticeNeededBody;
+
+  /// No description provided for @noticeNeededAction.
+  ///
+  /// In id, this message translates to:
+  /// **'Nyalakan notifikasi'**
+  String get noticeNeededAction;
+
   /// No description provided for @zonesNeedAlwaysTitle.
   ///
   /// In id, this message translates to:

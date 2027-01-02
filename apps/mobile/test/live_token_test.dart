@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pulangaman/core/network/api_client.dart';
 import 'package:pulangaman/core/storage/session_store.dart';
@@ -46,6 +47,26 @@ void main() {
     await auth.logout();
 
     expect(await auth.liveToken(forceRefresh: true), isNull);
+  });
+
+  test('stops tracking and zone alerts on sign-out', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel =
+        MethodChannel('com.tursinalabs.pulangaman/location_tracking');
+    final calls = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final auth = AuthController(api: ApiClient(), store: _MemorySessionStore());
+    await pumpEventQueue();
+
+    await auth.logout();
+
+    expect(calls, ['stopLocationTracking', 'clearZoneGeofences']);
   });
 
   test('gives no token when sign-out happens during the refresh', () async {

@@ -56,6 +56,8 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
   late final WsClient _ws;
   bool _tracking = false;
   bool _alwaysGranted = false;
+  bool _noticeVisible = true;
+  Future<void>? _noticeAsked;
   String? _sharedWithLabel;
   bool _panicMode = false;
   bool _panicInFlight = false;
@@ -863,7 +865,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
   }
 
   Future<void> _syncReminders() async {
-    await Permission.notification.request();
+    await _askForNotice();
     try {
       final canExact = await _reminderChannel.canScheduleExactAlarms();
       if (!mounted) return;
@@ -1429,7 +1431,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
       }
     }
 
-    await Permission.notification.request();
+    await _askForNotice();
 
     final token = ref.read(authControllerProvider).token;
     if (token == null || token.isEmpty) {
@@ -1439,6 +1441,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
     }
 
     try {
+      await _refreshNotice();
       final started = await _locationChannel.start(
         token: token,
         apiBaseUrl: AppConfig.apiBaseUrl,
@@ -1451,14 +1454,52 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
       setState(() {
         _tracking = started;
         _alwaysGranted = always.isGranted;
-        _status = always.isGranted
-            ? AppLocalizations.of(context).trackingOn
-            : AppLocalizations.of(context).trackingOnNeedsAlways;
+        _status = !started && !_noticeVisible
+            ? AppLocalizations.of(context).trackingNeedsNotice
+            : always.isGranted
+                ? AppLocalizations.of(context).trackingOn
+                : AppLocalizations.of(context).trackingOnNeedsAlways;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() => _status = AppLocalizations.of(context).locationSendFailed);
     }
+  }
+
+  /// Tracking stays off until the child can see its notification. An alert the
+  /// child raised is sent either way.
+  bool get _mayShareLocation => _noticeVisible || _panicMode;
+
+  Future<void> _refreshNotice() async {
+    try {
+      final visible = await _locationChannel.isNoticeVisible();
+      if (mounted) setState(() => _noticeVisible = visible);
+    } catch (_) {}
+  }
+
+  /// Asks once per start. Asking on every resume would never end after a
+  /// refusal, because closing the request resumes the app again.
+  Future<void> _askForNotice() => _noticeAsked ??= _showNoticeRequest();
+
+  Future<void> _showNoticeRequest() async {
+    try {
+      await Permission.notification.request();
+    } catch (_) {
+      // Another permission request is still open.
+    }
+  }
+
+  Future<void> _requestNotice() async {
+    await _showNoticeRequest();
+    await _refreshNotice();
+    if (!_noticeVisible) {
+      // Refused before, or only this kind of notification is turned off.
+      // Coming back from the settings resumes the app, which checks again.
+      await _locationChannel.openNoticeSettings();
+      return;
+    }
+    await _ensureNativeTracking();
+    await _pushLocationOnce();
   }
 
   Future<void> _refreshAlwaysLocationStatus() async {
@@ -1540,6 +1581,7 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
   Future<void> _ensureNativeTracking() async {
     final token = ref.read(authControllerProvider).token;
     if (token == null) return;
+    await _refreshNotice();
     try {
       final running = await _locationChannel.isRunning();
       final bool tracking;
@@ -1684,6 +1726,12 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
   }
 
   Future<void> _pushLocationOnce() async {
+    if (!_mayShareLocation) {
+      if (mounted) {
+        setState(() => _status = AppLocalizations.of(context).trackingNeedsNotice);
+      }
+      return;
+    }
     try {
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: childLocationSettings(const Duration(seconds: 20)),
@@ -1943,12 +1991,6 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
               );
               if (ok != true) return;
               try {
-                await _locationChannel.stop();
-              } catch (_) {}
-              try {
-                await _locationChannel.clearZoneGeofences();
-              } catch (_) {}
-              try {
                 await ref.read(offlineQueueProvider).clear();
               } catch (_) {}
               await ref.read(authControllerProvider.notifier).logout();
@@ -1966,7 +2008,9 @@ class _ChildHomeScreenState extends ConsumerState<ChildHomeScreen>
             childName: childName,
             tracking: _tracking,
             needsAlwaysLocation: _tracking && !_alwaysGranted,
-            sharedWithLabel: _sharedWithLabel,
+            needsNotice: !_mayShareLocation,
+            onRequestNotice: () => unawaited(_requestNotice()),
+            sharedWithLabel: _mayShareLocation ? _sharedWithLabel : null,
             onRequestAlwaysLocation: () => unawaited(_requestAlwaysLocation()),
             points: _points,
             streak: _streak,

@@ -4,7 +4,8 @@ class LocationTrackingChannel {
   static const _channel =
       MethodChannel('com.tursinalabs.pulangaman/location_tracking');
 
-  /// False when the app has no location permission; nothing is started then.
+  /// False when location permission is missing or notifications are off;
+  /// nothing is started then. A panic alert runs without notifications.
   Future<bool> start({
     required String token,
     required String apiBaseUrl,
@@ -19,7 +20,7 @@ class LocationTrackingChannel {
     return started == true;
   }
 
-  /// False when the app has no location permission.
+  /// False when tracking is not allowed, see [start]. It is stopped then.
   Future<bool> update({
     String? token,
     String? apiBaseUrl,
@@ -37,6 +38,15 @@ class LocationTrackingChannel {
   Future<void> stop() async {
     await _channel.invokeMethod<bool>('stopLocationTracking');
   }
+
+  /// Whether the child can see the notification that tracking is on.
+  Future<bool> isNoticeVisible() async {
+    final visible = await _channel.invokeMethod<bool>('isNoticeVisible');
+    return visible == true;
+  }
+
+  Future<void> openNoticeSettings() =>
+      _channel.invokeMethod<void>('openNoticeSettings');
 
   Future<bool> isRunning() async {
     final running =

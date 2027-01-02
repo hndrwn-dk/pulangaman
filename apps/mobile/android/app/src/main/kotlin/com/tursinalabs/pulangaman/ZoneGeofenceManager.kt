@@ -158,7 +158,7 @@ object ZoneGeofenceManager {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun hasBackgroundLocation(context: Context): Boolean {
+    fun hasBackgroundLocation(context: Context): Boolean {
         // Pre-Q: fine/coarse location already implies background access,
         // there's no separate permission to check.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
