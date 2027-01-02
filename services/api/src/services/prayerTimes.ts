@@ -3,12 +3,13 @@ import { config } from '../config.js';
 import { jakartaDateString } from './homeByLogic.js';
 import type { ClockTime } from './homeByLogic.js';
 
-function roundCoord(n: number): string {
-  return n.toFixed(2);
+/** About 1 km: close enough for sunset, without giving away the home address. */
+function roundCoord(n: number): number {
+  return Number(n.toFixed(2));
 }
 
 function cacheKey(lat: number, lng: number, date: string): string {
-  return `maghrib:${roundCoord(lat)}:${roundCoord(lng)}:${date}`;
+  return `maghrib:${lat.toFixed(2)}:${lng.toFixed(2)}:${date}`;
 }
 
 function parseHhMm(raw: string): ClockTime | null {
@@ -51,10 +52,12 @@ async function fetchAladhan(
 }
 
 export async function getMaghribTime(
-  lat: number,
-  lng: number,
+  homeLat: number,
+  homeLng: number,
   date: string,
 ): Promise<{ hour: number; minute: number; source: 'api' | 'cache' | 'fallback' }> {
+  const lat = roundCoord(homeLat);
+  const lng = roundCoord(homeLng);
   const redis = getRedis();
   const key = cacheKey(lat, lng, date);
 
