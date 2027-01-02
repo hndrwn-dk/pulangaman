@@ -30,7 +30,7 @@ PulangAman answers that without a string of "where are you?" messages. Parents s
 | What if something is wrong? | A panic button, and a meeting point the whole family knows |
 | How long are they on their phone? | Daily screen time, and blocking for the apps you choose |
 
-There are also daily reminders, reward points, reports of hazards near the route, and arrival records for schools that take part.
+There are also daily reminders, reward points, reports of hazards near the route, and school arrival records for parents.
 
 ## How it works
 
@@ -46,8 +46,8 @@ This app handles children's locations, so the rules are simple:
 
 - **No strangers.** Location and recent history are for parents and the guardians they approve.
 - **The child knows.** The app explains on the child's phone what is shared, why, and with whom.
-- **History is short.** Location history is deleted after 7 days. The position sent with a panic alert is kept with that alert.
-- **Schools need a yes.** Only after the parent approves can a school see a child's name, phone number and whether they are at school or on the way. It does not get a map position.
+- **The map trail is short.** Location history is deleted after 7 days. Arrival records are kept longer, and the position sent with a panic alert is kept with that alert.
+- **Schools need a yes.** Only after the parent approves can a school see a child's name, phone number, grade, when they were last active, and whether they are at home, at school or on the way. It does not get a map position.
 - **You can leave.** Parents and guardians can delete their account in the app or [on the web](https://www.tursinalabs.com/pulangaman/account-deletion). Deleting a parent's account also deletes the children they manage.
 
 Read the full [privacy policy](https://www.tursinalabs.com/pulangaman/privacy).
@@ -70,7 +70,11 @@ PulangAman membantu orang tua tahu anaknya pulang dengan aman, tanpa harus terus
 - **Rute Aman dan Titik Kumpul Darurat:** pantau perjalanan dan sepakati tempat bertemu saat darurat.
 - **Waktu layar:** lihat pemakaian ponsel dan blokir aplikasi tertentu.
 
-Lokasi anak hanya bisa dilihat orang tua dan wali yang disetujui. Riwayat lokasi dihapus setelah 7 hari. Posisi yang terkirim bersama peringatan panik tetap tersimpan dengan peringatan itu.
+Lokasi anak hanya bisa dilihat orang tua dan wali yang disetujui. Riwayat lokasi dihapus setelah 7 hari. Catatan kedatangan disimpan lebih lama, dan posisi yang terkirim bersama peringatan panik tetap tersimpan dengan peringatan itu.
+
+Jika orang tua menyetujui, sekolah dapat melihat nama, nomor HP, kelas, kapan anak terakhir aktif, dan apakah anak di rumah, di sekolah, atau di jalan. Sekolah tidak mendapat posisi anak di peta.
+
+Orang tua dan wali bisa menghapus akun di aplikasi atau [di web](https://www.tursinalabs.com/pulangaman/account-deletion). Menghapus akun orang tua juga menghapus akun anak yang dikelolanya. Selengkapnya ada di [kebijakan privasi](https://www.tursinalabs.com/pulangaman/privacy).
 
 Aplikasi Android sedang disiapkan untuk rilis pertama di Google Play. PulangAman tidak menggantikan layanan darurat.
 
