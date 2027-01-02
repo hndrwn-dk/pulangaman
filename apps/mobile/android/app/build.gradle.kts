@@ -89,4 +89,5 @@ dependencies {
     // Same version as the firebase_core plugin (its android/gradle.properties).
     implementation(platform("com.google.firebase:firebase-bom:34.15.0"))
     implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-messaging")
 }
