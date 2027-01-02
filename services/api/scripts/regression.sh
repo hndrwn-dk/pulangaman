@@ -5,7 +5,7 @@ set -u
 
 BASE="${BASE:-https://pulangaman-api.onrender.com}"
 
-# Emulator coordinates provided by tester.
+# Public landmarks in central Jakarta: Monas and Bundaran HI.
 PARENT_LAT=-6.175392;  PARENT_LNG=106.827153
 CHILD_LAT=-6.194957;   CHILD_LNG=106.823057   # "Sekolah Indonesia"
 

@@ -21,7 +21,7 @@ On iOS simulator / desktop, prefer `http://localhost:3000` and `ws://localhost:3
 ## Features
 
 - Parent: add children, live map + stale warning, Home/School zones, invite/revoke guardians, panic ack/resolve
-- Child: foreground location upload, 3-tap panic, offline queue + SMS compose fallback
+- Child: foreground location upload, panic button (hold for 3 seconds), offline queue + SMS compose fallback
 - Guardian: accept invites, alert ack, share location, need backup (no stranger dispatch)
 
 ## Google Maps (required for live map tiles)
