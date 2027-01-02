@@ -29,6 +29,20 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.tursinalabs.pulangaman/push")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "schedule" -> {
+                        PushCleanupJob.schedule(applicationContext)
+                        result.success(null)
+                    }
+                    "cancel" -> {
+                        PushCleanupJob.cancel(applicationContext)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, screenTimeChannel)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

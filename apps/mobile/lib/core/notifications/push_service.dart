@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../network/api_client.dart';
+import 'push_cleanup.dart';
 
 /// Must be a top-level/static function — FCM runs this in a separate isolate.
 /// Registered once from [main] before [runApp] (not again in [PushService.init]).
@@ -110,6 +111,7 @@ class PushService {
 
   Future<void> registerToken() async {
     _active = this;
+    await PushCleanup.cancel();
     final token = await FirebaseMessaging.instance.getToken();
     if (token == null) return;
     await _postToken(token);
@@ -124,7 +126,7 @@ class PushService {
   /// Stops pushes to this phone for the account that signed out.
   static Future<void> unregister() async {
     _active = null;
-    await FirebaseMessaging.instance.deleteToken();
+    await PushCleanup.run(FirebaseMessaging.instance.deleteToken);
   }
 
   Future<void> _postToken(String token) {
