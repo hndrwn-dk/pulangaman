@@ -11,6 +11,8 @@ Widget _home({
   VoidCallback? onPanic,
   bool onCooldown = false,
   bool undelivered = false,
+  bool needsNotice = true,
+  VoidCallback? onRequestNotice,
 }) =>
     MaterialApp(
       theme: refresh
@@ -44,6 +46,8 @@ Widget _home({
           onOpenRewards: () {},
           onOpenRemindersSheet: () {},
           onOpenScreenPermissionSetup: () {},
+          needsNotice: needsNotice,
+          onRequestNotice: onRequestNotice,
           needsAlwaysLocation: true,
           onRequestAlwaysLocation: () {},
           sharedWithLabel: 'Lokasi dibagikan ke Ibu',
@@ -99,6 +103,25 @@ void main() {
 
       await tester.pumpWidget(_home(refresh: refresh, onCooldown: true));
       expect(find.text(l10n.panicCooldownMessage), findsOneWidget);
+    });
+  }
+
+  for (final refresh in [true, false]) {
+    testWidgets('asks for notifications while they are off, refresh $refresh',
+        (tester) async {
+      tester.view.physicalSize = const Size(411, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final l10n = lookupAppLocalizations(const Locale('id'));
+      var asked = 0;
+      await tester.pumpWidget(
+        _home(refresh: refresh, onRequestNotice: () => asked++),
+      );
+      await tester.tap(find.text(l10n.noticeNeededAction));
+      expect(asked, 1);
+
+      await tester.pumpWidget(_home(refresh: refresh, needsNotice: false));
+      expect(find.text(l10n.noticeNeededTitle), findsNothing);
     });
   }
 

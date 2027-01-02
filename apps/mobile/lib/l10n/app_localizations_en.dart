@@ -612,6 +612,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bgLocationDisclosureContinue => 'Continue';
 
   @override
+  String get trackingNeedsNotice =>
+      'Location is not shared yet — turn on notifications first';
+
+  @override
+  String get noticeNeededTitle => 'Turn on notifications first';
+
+  @override
+  String get noticeNeededBody =>
+      'Your location is not shared with your family yet. PulangAman only shares it while its notification is visible on your phone. The panic button still works.';
+
+  @override
+  String get noticeNeededAction => 'Turn on notifications';
+
+  @override
   String get zonesNeedAlwaysTitle => 'Safe zones are not active yet';
 
   @override

@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
-import android.text.TextUtils
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import androidx.core.content.ContextCompat
@@ -47,7 +46,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "hasUsageAccess" -> result.success(hasUsageAccess())
-                    "isAccessibilityEnabled" -> result.success(isAccessibilityEnabled())
+                    "isAccessibilityEnabled" -> result.success(AppBlockAccessibilityService.isEnabled(this))
                     "openUsageAccessSettings" -> {
                         startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                         result.success(null)
@@ -102,7 +101,8 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         LocationTrackingService.saveConfig(this, token, apiBaseUrl, panic)
-                        if (!LocationTrackingService.hasLocationPermission(this)) {
+                        if (!LocationTrackingService.mayRun(this)) {
+                            stopService(Intent(this, LocationTrackingService::class.java))
                             result.success(false)
                             return@setMethodCallHandler
                         }
@@ -131,7 +131,8 @@ class MainActivity : FlutterActivity() {
                             resolvedBase,
                             panic,
                         )
-                        if (!LocationTrackingService.hasLocationPermission(this)) {
+                        if (!LocationTrackingService.mayRun(this)) {
+                            stopService(Intent(this, LocationTrackingService::class.java))
                             result.success(false)
                             return@setMethodCallHandler
                         }
@@ -143,11 +144,13 @@ class MainActivity : FlutterActivity() {
                     }
                     "stopLocationTracking" -> {
                         LocationTrackingService.clearConfig(this)
-                        val intent = Intent(this, LocationTrackingService::class.java).apply {
-                            action = LocationTrackingService.ACTION_STOP
-                        }
-                        startService(intent)
+                        stopService(Intent(this, LocationTrackingService::class.java))
                         result.success(true)
+                    }
+                    "isNoticeVisible" -> result.success(MonitoringNotice.isVisible(this))
+                    "openNoticeSettings" -> {
+                        openNoticeSettings()
+                        result.success(null)
                     }
                     "isLocationTrackingRunning" -> {
                         result.success(isServiceRunning(LocationTrackingService::class.java))
@@ -311,6 +314,17 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun openNoticeSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:$packageName"))
+        }
+        startActivity(intent)
+    }
+
     private fun canScheduleExactAlarms(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
         val alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
@@ -369,17 +383,6 @@ class MainActivity : FlutterActivity() {
             packageName,
         )
         return mode == AppOpsManager.MODE_ALLOWED
-    }
-
-    private fun isAccessibilityEnabled(): Boolean {
-        val expected = "$packageName/${AppBlockAccessibilityService::class.java.name}"
-        val enabled = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ) ?: return false
-        val splitter = TextUtils.SimpleStringSplitter(':')
-        splitter.setString(enabled)
-        return splitter.any { it.equals(expected, ignoreCase = true) }
     }
 
     private fun getUsageStats(period: String): List<Map<String, Any>> {

@@ -50,6 +50,8 @@ class ChildBerandaTab extends StatelessWidget {
     this.empPlaceName,
     this.empNote,
     this.onOpenEmp,
+    this.needsNotice = false,
+    this.onRequestNotice,
     this.needsAlwaysLocation = false,
     this.sharedWithLabel,
     this.onRequestAlwaysLocation,
@@ -98,6 +100,10 @@ class ChildBerandaTab extends StatelessWidget {
   final String? empPlaceName;
   final String? empNote;
   final VoidCallback? onOpenEmp;
+
+  /// Notifications are off, so tracking is off too.
+  final bool needsNotice;
+  final VoidCallback? onRequestNotice;
   final bool needsAlwaysLocation;
   final String? sharedWithLabel;
   final VoidCallback? onRequestAlwaysLocation;
@@ -257,8 +263,21 @@ class ChildBerandaTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
+        if (needsNotice) ...[
+          _PermissionCard(
+            title: l10n.noticeNeededTitle,
+            body: l10n.noticeNeededBody,
+            action: l10n.noticeNeededAction,
+            refresh: false,
+            onAllow: onRequestNotice,
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         if (needsAlwaysLocation) ...[
-          _ZonesNeedAlwaysCard(
+          _PermissionCard(
+            title: l10n.zonesNeedAlwaysTitle,
+            body: l10n.zonesNeedAlwaysBody,
+            action: l10n.zonesNeedAlwaysAction,
             refresh: false,
             onAllow: onRequestAlwaysLocation,
           ),
@@ -494,8 +513,21 @@ class ChildBerandaTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
+        if (needsNotice) ...[
+          _PermissionCard(
+            title: l10n.noticeNeededTitle,
+            body: l10n.noticeNeededBody,
+            action: l10n.noticeNeededAction,
+            refresh: true,
+            onAllow: onRequestNotice,
+          ),
+          const SizedBox(height: 14),
+        ],
         if (needsAlwaysLocation) ...[
-          _ZonesNeedAlwaysCard(
+          _PermissionCard(
+            title: l10n.zonesNeedAlwaysTitle,
+            body: l10n.zonesNeedAlwaysBody,
+            action: l10n.zonesNeedAlwaysAction,
             refresh: true,
             onAllow: onRequestAlwaysLocation,
           ),
@@ -1603,18 +1635,23 @@ class _VrStatTile extends StatelessWidget {
   }
 }
 
-class _ZonesNeedAlwaysCard extends StatelessWidget {
-  const _ZonesNeedAlwaysCard({
+class _PermissionCard extends StatelessWidget {
+  const _PermissionCard({
+    required this.title,
+    required this.body,
+    required this.action,
     required this.refresh,
     this.onAllow,
   });
 
+  final String title;
+  final String body;
+  final String action;
   final bool refresh;
   final VoidCallback? onAllow;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final jakarta = GoogleFonts.plusJakartaSans().fontFamily;
     return Material(
       color: refresh
@@ -1629,7 +1666,7 @@ class _ZonesNeedAlwaysCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              l10n.zonesNeedAlwaysTitle,
+              title,
               style: refresh
                   ? TextStyle(
                       fontFamily: jakarta,
@@ -1640,7 +1677,7 @@ class _ZonesNeedAlwaysCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              l10n.zonesNeedAlwaysBody,
+              body,
               style: refresh
                   ? TextStyle(
                       fontFamily: jakarta,
@@ -1652,7 +1689,7 @@ class _ZonesNeedAlwaysCard extends StatelessWidget {
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: onAllow,
-                child: Text(l10n.zonesNeedAlwaysAction),
+                child: Text(action),
               ),
             ],
           ],

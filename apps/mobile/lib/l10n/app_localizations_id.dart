@@ -612,6 +612,20 @@ class AppLocalizationsId extends AppLocalizations {
   String get bgLocationDisclosureContinue => 'Lanjutkan';
 
   @override
+  String get trackingNeedsNotice =>
+      'Lokasi belum dibagikan — nyalakan notifikasi dulu';
+
+  @override
+  String get noticeNeededTitle => 'Nyalakan notifikasi dulu';
+
+  @override
+  String get noticeNeededBody =>
+      'Lokasi kamu belum dibagikan ke keluarga. PulangAman hanya membagikan lokasi kalau notifikasinya terlihat di HP kamu. Tombol panik tetap berfungsi.';
+
+  @override
+  String get noticeNeededAction => 'Nyalakan notifikasi';
+
+  @override
   String get zonesNeedAlwaysTitle => 'Zona aman belum aktif';
 
   @override

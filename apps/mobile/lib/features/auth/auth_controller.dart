@@ -12,6 +12,7 @@ import '../../core/network/api_client.dart';
 import '../../core/notifications/push_service.dart';
 import '../../core/storage/session_store.dart';
 import '../../l10n/app_localizations.dart';
+import '../child/location_tracking_channel.dart';
 
 enum AppRole { parent, child, guardian }
 
@@ -154,12 +155,14 @@ class AuthController extends StateNotifier<AuthState> {
         final user = FirebaseAuth.instance.currentUser;
         if (user == null) {
           await store.clear();
+          await _stopTracking();
           state = const AuthState();
           return;
         }
         token = await user.getIdToken(true);
         if (token == null) {
           await store.clear();
+          await _stopTracking();
           state = const AuthState();
           return;
         }
@@ -331,6 +334,18 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  /// Tracking restarts by itself after a reboot, so its saved session has to
+  /// go whenever this one ends.
+  Future<void> _stopTracking() async {
+    final channel = LocationTrackingChannel();
+    try {
+      await channel.stop();
+      await channel.clearZoneGeofences();
+    } catch (_) {
+      // Not available on this platform.
+    }
+  }
+
   Future<void> logout() async {
     // Clear local session first so UI returns to login immediately.
     // Awaiting Firebase signOut before this made "Keluar" look broken when
@@ -346,6 +361,7 @@ class AuthController extends StateNotifier<AuthState> {
     try {
       await store.clear();
     } catch (_) {}
+    await _stopTracking();
     if (!AppConfig.useDevAuth && Firebase.apps.isNotEmpty) {
       try {
         await FirebaseAuth.instance.signOut();

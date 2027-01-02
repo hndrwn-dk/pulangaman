@@ -3,6 +3,8 @@ package com.tursinalabs.pulangaman
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
+import android.text.TextUtils
 import android.view.accessibility.AccessibilityEvent
 import org.json.JSONArray
 
@@ -44,5 +46,24 @@ class AppBlockAccessibilityService : AccessibilityService() {
         return buildSet {
             for (index in 0 until array.length()) add(array.optString(index))
         }
+    }
+
+    companion object {
+        fun isEnabled(context: Context): Boolean {
+            val expected =
+                "${context.packageName}/${AppBlockAccessibilityService::class.java.name}"
+            val enabled = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ) ?: return false
+            val splitter = TextUtils.SimpleStringSplitter(':')
+            splitter.setString(enabled)
+            return splitter.any { it.equals(expected, ignoreCase = true) }
+        }
+
+        /** True when the family's app rules are being applied on this phone. */
+        fun isBlocking(context: Context): Boolean =
+            context.getSharedPreferences("screen_time_policy", Context.MODE_PRIVATE)
+                .getBoolean("enabled", false) && isEnabled(context)
     }
 }

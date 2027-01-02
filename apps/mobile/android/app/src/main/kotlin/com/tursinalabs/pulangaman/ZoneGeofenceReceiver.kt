@@ -17,14 +17,18 @@ import kotlin.concurrent.thread
 /**
  * Relays Android Geofence transitions into the existing location POST pipeline
  * so server-side evaluateGeofences / FCM alerts keep working.
- * Also re-registers fences after reboot (Android clears them).
+ * Also re-registers fences after reboot (Android clears them), and restarts the
+ * services so their notices are back before the app is opened.
  */
 class ZoneGeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent == null) return
 
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
+            intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+        ) {
             ZoneGeofenceManager.registerFromPrefs(context.applicationContext)
+            MonitoringNotice.resumeServices(context.applicationContext)
             return
         }
 
@@ -40,6 +44,12 @@ class ZoneGeofenceReceiver : BroadcastReceiver() {
         ) {
             return
         }
+
+        if (!MonitoringNotice.isVisible(context)) {
+            Log.w(TAG, "skip: notifications are off")
+            return
+        }
+        MonitoringNotice.resumeServices(context.applicationContext)
 
         val triggering = event.triggeringLocation
         if (triggering == null) {
