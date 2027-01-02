@@ -10,7 +10,7 @@ PulangAman answers that without a string of "where are you?" messages. Parents s
 
 *Pulang aman* means "get home safely" in Indonesian. The app is made for families in Indonesia and works in Indonesian and English.
 
-[Bahasa Indonesia](#bahasa-indonesia) · [How it works](#how-it-works) · [Privacy](#privacy) · [For developers](#for-developers)
+[Bahasa Indonesia](#bahasa-indonesia) · [How it works](#how-it-works) · [Privacy](#privacy) · [For developers](#for-developers) · [Security](#security)
 
 <p align="center">
   <img src="design/phone_asset/01_live_map_en.png" alt="Live map showing where the child is" width="24%">
@@ -38,17 +38,17 @@ There are also daily reminders, reward points, reports of hazards near the route
 2. **The child** opens the app on their own phone and joins with a code.
 3. **The parent** marks home and school on the map, and can invite guardians they trust, such as a grandparent.
 
-If the child holds the panic button for three seconds, the parent is alerted. If nobody responds within a minute, the approved guardians are alerted too.
+If the child holds the panic button for three seconds, the parent is alerted. If the alert is still open after a minute, up to three approved guardians are alerted too.
 
 ## Privacy
 
 This app handles children's locations, so the rules are simple:
 
-- **No strangers.** The live location is for parents and the guardians they approve.
+- **No strangers.** Location and recent history are for parents and the guardians they approve.
 - **The child knows.** The app explains on the child's phone what is shared, why, and with whom.
-- **History is short.** Location history is deleted after 7 days.
-- **Schools need a yes.** A school sees a child only after the parent approves.
-- **You can leave.** Delete your account in the app or [on the web](https://www.tursinalabs.com/pulangaman/account-deletion).
+- **History is short.** Location history is deleted after 7 days. The position sent with a panic alert is kept with that alert.
+- **Schools need a yes.** Only after the parent approves can a school see a child's name, phone number and whether they are at school or on the way. It does not get a map position.
+- **You can leave.** Parents and guardians can delete their account in the app or [on the web](https://www.tursinalabs.com/pulangaman/account-deletion). Deleting a parent's account also deletes the children they manage.
 
 Read the full [privacy policy](https://www.tursinalabs.com/pulangaman/privacy).
 
@@ -66,11 +66,11 @@ PulangAman membantu orang tua tahu anaknya pulang dengan aman, tanpa harus terus
 - **Peta langsung:** lihat lokasi anak saat ini.
 - **Zona Aman:** dapat kabar saat anak tiba di atau meninggalkan rumah dan sekolah.
 - **Jam Pulang Aman:** cek apakah anak sudah di rumah pada jam yang ditentukan, bisa mengikuti waktu Maghrib.
-- **Tombol panik:** anak menahan tombol tiga detik, orang tua langsung diberi tahu. Jika belum ada respons dalam satu menit, wali tepercaya ikut diberi tahu.
+- **Tombol panik:** anak menahan tombol tiga detik, orang tua langsung diberi tahu. Jika peringatan masih aktif setelah satu menit, paling banyak tiga wali yang disetujui ikut diberi tahu.
 - **Rute Aman dan Titik Kumpul Darurat:** pantau perjalanan dan sepakati tempat bertemu saat darurat.
 - **Waktu layar:** lihat pemakaian ponsel dan blokir aplikasi tertentu.
 
-Lokasi anak hanya bisa dilihat orang tua dan wali yang disetujui. Riwayat lokasi dihapus setelah 7 hari.
+Lokasi anak hanya bisa dilihat orang tua dan wali yang disetujui. Riwayat lokasi dihapus setelah 7 hari. Posisi yang terkirim bersama peringatan panik tetap tersimpan dengan peringatan itu.
 
 Aplikasi Android sedang disiapkan untuk rilis pertama di Google Play. PulangAman tidak menggantikan layanan darurat.
 
@@ -118,6 +118,8 @@ cd services/api && npm run typecheck && npm run lint && npm test
 cd apps/mobile && flutter analyze && flutter test
 ```
 
-Run each line from the top folder. Some server tests are skipped unless `DATABASE_URL` points to a migrated database.
+Run each line from the top folder. The server tests need the database from the steps above.
 
-Found a security problem? Please tell [Tursina Labs](https://www.tursinalabs.com) privately, not in a public issue.
+## Security
+
+Found a security problem? Please don't open a public issue. Report it privately, as described in [SECURITY.md](SECURITY.md).
