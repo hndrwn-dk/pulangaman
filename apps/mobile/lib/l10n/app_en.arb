@@ -1003,8 +1003,8 @@
       "label": { "type": "String" }
     }
   },
-  "homeSearchHint": "e.g. Marine Parade, postal code, complex name",
-  "schoolSearchHint": "e.g. Tao Nan School, school name",
+  "homeSearchHint": "e.g. Menteng, postal code, complex name",
+  "schoolSearchHint": "e.g. SDN Menteng 01, school name",
   "customSearchHint": "e.g. tuition, mall, park, address",
   "placeSavedSnack": "Saved: {name}",
   "@placeSavedSnack": {

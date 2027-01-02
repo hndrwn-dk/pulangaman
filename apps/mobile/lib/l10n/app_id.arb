@@ -1439,8 +1439,8 @@
       "label": { "type": "String" }
     }
   },
-  "homeSearchHint": "Contoh: Marine Parade, kode pos, nama kompleks",
-  "schoolSearchHint": "Contoh: Tao Nan School, nama sekolah",
+  "homeSearchHint": "Contoh: Menteng, kode pos, nama kompleks",
+  "schoolSearchHint": "Contoh: SDN Menteng 01, nama sekolah",
   "customSearchHint": "Contoh: nama les, mall, taman, alamat",
   "placeSavedSnack": "Disimpan: {name}",
   "@placeSavedSnack": {

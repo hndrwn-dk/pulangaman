@@ -2388,10 +2388,10 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get homeSearchHint => 'Contoh: Marine Parade, kode pos, nama kompleks';
+  String get homeSearchHint => 'Contoh: Menteng, kode pos, nama kompleks';
 
   @override
-  String get schoolSearchHint => 'Contoh: Tao Nan School, nama sekolah';
+  String get schoolSearchHint => 'Contoh: SDN Menteng 01, nama sekolah';
 
   @override
   String get customSearchHint => 'Contoh: nama les, mall, taman, alamat';

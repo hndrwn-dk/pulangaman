@@ -5,9 +5,9 @@ set -u
 
 BASE="${BASE:-https://pulangaman-api.onrender.com}"
 
-# Emulator coordinates provided by tester.
-PARENT_LAT=1.300494;  PARENT_LNG=103.910760
-CHILD_LAT=1.310750;   CHILD_LNG=103.926097   # "Sekolah Indonesia"
+# Public landmarks in central Jakarta: Monas and Bundaran HI.
+PARENT_LAT=-6.175392;  PARENT_LNG=106.827153
+CHILD_LAT=-6.194957;   CHILD_LNG=106.823057   # "Sekolah Indonesia"
 
 STAMP=$(date +%s)
 P_PHONE="+62812${STAMP: -7}1"
