@@ -4301,13 +4301,13 @@ abstract class AppLocalizations {
   /// No description provided for @homeSearchHint.
   ///
   /// In id, this message translates to:
-  /// **'Contoh: Marine Parade, kode pos, nama kompleks'**
+  /// **'Contoh: Menteng, kode pos, nama kompleks'**
   String get homeSearchHint;
 
   /// No description provided for @schoolSearchHint.
   ///
   /// In id, this message translates to:
-  /// **'Contoh: Tao Nan School, nama sekolah'**
+  /// **'Contoh: SDN Menteng 01, nama sekolah'**
   String get schoolSearchHint;
 
   /// No description provided for @customSearchHint.

@@ -2388,10 +2388,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get homeSearchHint => 'e.g. Marine Parade, postal code, complex name';
+  String get homeSearchHint => 'e.g. Menteng, postal code, complex name';
 
   @override
-  String get schoolSearchHint => 'e.g. Tao Nan School, school name';
+  String get schoolSearchHint => 'e.g. SDN Menteng 01, school name';
 
   @override
   String get customSearchHint => 'e.g. tuition, mall, park, address';
