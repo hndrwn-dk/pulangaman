@@ -12,13 +12,6 @@ PulangAman answers that without a string of "where are you?" messages. Parents s
 
 [Bahasa Indonesia](#bahasa-indonesia) · [How it works](#how-it-works) · [Privacy](#privacy) · [For developers](#for-developers) · [Security](#security)
 
-<p align="center">
-  <img src="design/phone_asset/01_live_map_en.png" alt="Live map showing where the child is" width="24%">
-  <img src="design/phone_asset/02_daily_summary_en.png" alt="Parent home screen with the child's location and day" width="24%">
-  <img src="design/phone_asset/03_panic_alert_en.png" alt="Panic alert on the parent's phone" width="24%">
-  <img src="design/phone_asset/08_child_home_en.png" alt="Child home screen with a large panic button" width="24%">
-</p>
-
 ## What it does
 
 | When you want to know... | PulangAman gives you |
